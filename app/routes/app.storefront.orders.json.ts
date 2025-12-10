@@ -93,7 +93,10 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
     const graphqlUrl = `https://${shop}/admin/api/2024-10/graphql.json`;
     
     console.log('🔥 Fetching orders from Shopify...');
-    
+    const sevenDaysAgo = new Date();
+sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
+const isoSevenDaysAgo = sevenDaysAgo.toISOString();
+
     const ordersResponse = await fetch(graphqlUrl, {
       method: 'POST',
       headers: {
@@ -103,7 +106,7 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
       body: JSON.stringify({
         query: `
           query {
-            orders(first: 100,query: "-status:cancelled", sortKey: CREATED_AT, reverse: true) {
+            orders(first: 100,query: " created_at:>=${isoSevenDaysAgo} -status:cancelled", sortKey: CREATED_AT, reverse: true) {
               edges {
                 node {
                   id

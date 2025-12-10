@@ -1,0 +1,858 @@
+<style>
+.recent-orders-block {
+  padding: 40px 20px;
+  max-width: 1400px;
+  margin: 0 auto;
+}
+
+.recent-orders-loading {
+  text-align: center;
+  padding: 60px 20px;
+}
+
+.loading-spinner {
+  border: 3px solid #f3f3f3;
+  border-top: 3px solid {{ settings.color_primary | default: '#3498db' }};
+  border-radius: 50%;
+  width: 50px;
+  height: 50px;
+  animation: spin 1s linear infinite;
+  margin: 0 auto 20px;
+}
+
+@keyframes spin {
+  0% { transform: rotate(0deg); }
+  100% { transform: rotate(360deg); }
+}
+
+.recent-orders-error {
+  background: #fee;
+  border: 1px solid #f99;
+  padding: 30px;
+  text-align: center;
+  border-radius: 12px;
+  max-width: 600px;
+  margin: 0 auto;
+}
+
+.retry-btn {
+  background: {{ settings.color_primary | default: '#3498db' }};
+  color: white;
+  border: none;
+  padding: 12px 28px;
+  border-radius: 8px;
+  cursor: pointer;
+  margin-top: 15px;
+  font-weight: 600;
+  transition: all 0.3s ease;
+}
+
+.retry-btn:hover {
+  opacity: 0.9;
+  transform: translateY(-2px);
+}
+
+.recent-orders-title {
+  text-align: center;
+  margin-bottom: 50px;
+  font-size: {{ section.settings.title_size | default: '32' }}px;
+  color: {{ section.settings.title_color | default: '#000000' }};
+  font-weight: {{ section.settings.title_font_weight | default: '700' }};
+}
+
+.recent-orders-grid {
+  display: grid;
+  grid-template-columns: repeat({{ section.settings.columns_desktop | default: '4' }}, 1fr);
+  gap: {{ section.settings.grid_gap | default: '30' }}px;
+}
+
+@media (max-width: 1024px) {
+  .recent-orders-grid {
+    grid-template-columns: repeat({{ section.settings.columns_tablet | default: '3' }}, 1fr);
+    gap: 25px;
+  }
+}
+
+@media (max-width: 768px) {
+  .recent-orders-grid {
+    grid-template-columns: repeat({{ section.settings.columns_mobile | default: '2' }}, 1fr);
+    gap: 20px;
+  }
+}
+
+@media (max-width: 480px) {
+  .recent-orders-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.recent-order-product {
+  border: {{ section.settings.card_border_width | default: '1' }}px solid {{ section.settings.card_border_color | default: '#e1e1e1' }};
+  border-radius: {{ section.settings.card_border_radius | default: '12' }}px;
+  padding: {{ section.settings.card_padding | default: '20' }}px;
+  text-align: center;
+  transition: all 0.3s ease;
+  background: {{ section.settings.card_background | default: '#ffffff' }};
+  position: relative;
+  overflow: hidden;
+}
+
+.recent-order-product:hover {
+  transform: translateY(-{{ section.settings.hover_lift | default: '8' }}px);
+  box-shadow: 0 {{ section.settings.hover_lift | default: '8' }}px 25px rgba(0,0,0,{{ section.settings.hover_shadow | default: '0.1' }});
+  border-color: {{ section.settings.card_hover_border | default: '#3498db' }};
+}
+
+.product-image-container {
+  position: relative;
+  margin-bottom: 20px;
+  overflow: hidden;
+  border-radius: 8px;
+  aspect-ratio: {{ section.settings.image_ratio | default: '1' }};
+}
+
+.product-image {
+  width: 100%;
+  height: 100%;
+  object-fit: {{ section.settings.image_fit | default: 'contain' }};
+  transition: transform 0.5s ease;
+}
+
+{% assign scale_value = section.settings.image_scale | default: 105 | times: 0.01 %}
+.recent-order-product:hover .product-image {
+  transform: scale({{ scale_value }});
+}
+
+.product-title {
+  font-weight: {{ section.settings.product_title_weight | default: '600' }};
+  margin-bottom: 10px;
+  font-size: {{ section.settings.product_title_size | default: '16' }}px;
+  color: {{ section.settings.product_title_color | default: '#333333' }};
+  display: -webkit-box;
+  -webkit-line-clamp: {{ section.settings.title_max_lines | default: '2' }};
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  min-height: calc({{ section.settings.product_title_size | default: '16' }}px * 1.4 * {{ section.settings.title_max_lines | default: '2' }});
+}
+
+.product-price {
+  color: {{ section.settings.price_display_color | default: '#2ecc71' }};
+  font-size: {{ section.settings.price_display_size | default: '20' }}px;
+  font-weight: {{ section.settings.price_display_weight | default: '700' }};
+  margin-bottom: 20px;
+}
+
+.product-actions {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  justify-content: center;
+}
+
+.add-to-cart-btn {
+  background: {{ section.settings.btn_background | default: '#3498db' }};
+  color: {{ section.settings.btn_text_color | default: '#ffffff' }};
+  border: none;
+  padding: 12px 24px;
+  border-radius: {{ section.settings.btn_radius | default: '6' }}px;
+  cursor: pointer;
+  font-weight: 600;
+  transition: all 0.3s ease;
+  flex: 1;
+  max-width: 200px;
+}
+
+.add-to-cart-btn:hover {
+  background: {{ section.settings.btn_hover_bg | default: '#2980b9' }};
+  transform: translateY(-2px);
+}
+
+{% if section.settings.button_style_type == 'outline' %}
+.add-to-cart-btn {
+  background: transparent;
+  border: 2px solid {{ section.settings.btn_background | default: '#3498db' }};
+  color: {{ section.settings.btn_background | default: '#3498db' }};
+}
+
+.add-to-cart-btn:hover {
+  background: {{ section.settings.btn_background | default: '#3498db' }};
+  color: {{ section.settings.btn_text_color | default: '#ffffff' }};
+}
+{% endif %}
+
+.quantity-controls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: {{ section.settings.qty_bg | default: '#f8f9fa' }};
+  padding: 8px 15px;
+  border-radius: {{ section.settings.btn_radius | default: '6' }}px;
+  border: 1px solid {{ section.settings.card_border_color | default: '#e1e1e1' }};
+}
+
+.quantity-btn {
+  background: none;
+  border: 1px solid {{ section.settings.card_border_color | default: '#e1e1e1' }};
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  cursor: pointer;
+  font-size: 18px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.2s ease;
+}
+
+.quantity-btn:hover {
+  background: {{ section.settings.btn_background | default: '#3498db' }};
+  color: white;
+  border-color: {{ section.settings.btn_background | default: '#3498db' }};
+}
+
+.quantity-display {
+  font-weight: 600;
+  min-width: 30px;
+  text-align: center;
+  font-size: 16px;
+}
+
+.in-cart-indicator {
+  position: absolute;
+  top: 15px;
+  right: 15px;
+  background: {{ section.settings.btn_background | default: '#3498db' }};
+  color: white;
+  padding: 4px 10px;
+  border-radius: 12px;
+  font-size: 12px;
+  font-weight: 600;
+  z-index: 2;
+}
+
+.product-vendor {
+  font-size: 14px;
+  color: #666;
+  margin-bottom: 8px;
+  font-weight: 500;
+}
+
+{% if section.settings.card_style_type == 'card-color-primary' %}
+.recent-order-product {
+  border-color: {{ settings.color_primary | default: '#3498db' }};
+}
+{% elsif section.settings.card_style_type == 'card-color-secondary' %}
+.recent-order-product {
+  border-color: {{ settings.color_secondary | default: '#2ecc71' }};
+}
+{% endif %}
+
+/* Responsive adjustments */
+@media (max-width: 480px) {
+  .product-actions {
+    flex-direction: column;
+  }
+  
+  .add-to-cart-btn,
+  .quantity-controls {
+    width: 100%;
+    max-width: none;
+  }
+  
+  .recent-orders-title {
+    font-size: 24px;
+  }
+}
+</style>
+
+<div 
+  id="recent-orders-block-{{ section.id }}" 
+  class="recent-orders-block"
+  data-section-id="{{ section.id }}"
+  data-duration="{{ section.settings.order_duration }}"
+>
+  <div class="recent-orders-loading">
+    <div class="loading-spinner"></div>
+    <p>Loading products...</p>
+  </div>
+  
+  <div class="recent-orders-error" style="display: none;">
+    <p>Unable to load products at this time.</p>
+    <button class="retry-btn">Try Again</button>
+  </div>
+  
+  <div class="recent-orders-content" style="display: none;">
+    <h3 class="recent-orders-title">{{ section.settings.title_text | default: 'Recently Ordered' }}</h3>
+    <div class="recent-orders-grid"></div>
+  </div>
+</div>
+
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+  const sectionId = '{{ section.id }}';
+  const blockElement = document.getElementById(`recent-orders-block-${sectionId}`);
+  const loadingElement = blockElement.querySelector('.recent-orders-loading');
+  const errorElement = blockElement.querySelector('.recent-orders-error');
+  const contentElement = blockElement.querySelector('.recent-orders-content');
+  const gridElement = blockElement.querySelector('.recent-orders-grid');
+  const retryBtn = blockElement.querySelector('.retry-btn');
+
+  const POLLING_INTERVAL = 1000;
+  let pollingTimer = null;
+  let lastProducts = [];
+  let cartItems = [];
+  let firstLoad = true;
+
+  const shopDomain = '{{ shop.permanent_domain }}';
+  const tunnelUrl = 'https://timing-strikes-configuration-engineer.trycloudflare.com';
+
+  async function fetchCart() {
+    try {
+      const response = await fetch('/cart.js');
+      const cart = await response.json();
+      cartItems = cart.items || [];
+    } catch (error) {
+      console.error('❌ Error fetching cart:', error);
+    }
+  }
+
+  async function fetchAndDisplayProducts() {
+    try {
+      if (firstLoad) {
+        loadingElement.style.display = 'block';
+        errorElement.style.display = 'none';
+        contentElement.style.display = 'none';
+      }
+
+      const durationSetting = blockElement.dataset.duration;
+      const timestamp = new Date().getTime();
+      const apiUrl = `${tunnelUrl}/app/storefront/orders/json?shop=${encodeURIComponent(shopDomain)}&duration=${durationSetting}&_=${timestamp}`;
+
+      const response = await fetch(apiUrl);
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+
+      const data = await response.json();
+      if (!data.success) throw new Error(data.error || 'API Error');
+
+      const products = data.products || [];
+
+      const currentProductIds = products.map(p => p.node?.id).join(',');
+      const lastProductIds = lastProducts.map(p => p.node?.id).join(',');
+      if (currentProductIds !== lastProductIds) {
+        displayProducts(products);
+        lastProducts = products;
+      }
+
+      if (firstLoad) {
+        loadingElement.style.display = 'none';
+        contentElement.style.display = 'block';
+        firstLoad = false;
+      }
+    } catch (error) {
+      console.error('❌ Error fetching products:', error);
+      if (firstLoad) {
+        showError('Could not load recent orders');
+        loadingElement.style.display = 'none';
+      }
+    }
+  }
+
+  function displayProducts(products) {
+    gridElement.innerHTML = '';
+
+    if (!products.length) {
+      gridElement.innerHTML = `
+        <div style="grid-column: 1 / -1; text-align: center; padding: 60px 20px;">
+          <p>No recent orders yet</p>
+        </div>`;
+      return;
+    }
+
+    products.forEach(product => {
+      const p = product.node || product;
+      const productId = p.id?.split('/').pop() || '';
+      const title = p.title || 'Product';
+      const price = p.priceRange?.minVariantPrice || { amount: '0.00', currencyCode: 'USD' };
+      const vendor = p.vendor || '';
+      const image = p.featuredImage?.url || '//cdn.shopify.com/s/assets/no-image-2048.gif';
+
+      const cartItem = cartItems.find(item => item.product_id.toString() === productId);
+      const inCartQuantity = cartItem ? cartItem.quantity : 0;
+
+      const productEl = document.createElement('div');
+      productEl.className = 'recent-order-product';
+      productEl.innerHTML = `
+        ${inCartQuantity > 0 ? '<div class="in-cart-indicator">In Cart</div>' : ''}
+        <div class="product-image-container">
+          <img src="${image}" alt="${title}" class="product-image" loading="lazy">
+        </div>
+        ${vendor ? `<div class="product-vendor">${vendor}</div>` : ''}
+        <div class="product-title">${title}</div>
+        <div class="product-price">${price.currencyCode} ${parseFloat(price.amount).toFixed(2)}</div>
+        <div class="product-actions">
+          ${inCartQuantity > 0 ? `
+            <div class="quantity-controls">
+              <button class="quantity-btn minus" data-variant-id="${cartItem?.variant_id}">-</button>
+              <span class="quantity-display">${inCartQuantity}</span>
+              <button class="quantity-btn plus" data-variant-id="${cartItem?.variant_id}">+</button>
+            </div>
+          ` : `
+            <button class="add-to-cart-btn" data-product-id="${productId}" data-product-handle="${p.handle}">Add to Cart</button>
+          `}
+        </div>`;
+      gridElement.appendChild(productEl);
+    });
+
+    addEventListeners();
+  }
+
+  function addEventListeners() {
+    document.querySelectorAll('.add-to-cart-btn').forEach(btn => {
+      btn.addEventListener('click', async e => {
+        const productHandle = e.target.dataset.productHandle;
+        const productEl = e.target.closest('.recent-order-product');
+        e.target.textContent = 'Adding...';
+        e.target.disabled = true;
+
+        try {
+          const productRes = await fetch(`/products/${productHandle}.js`);
+          const productData = await productRes.json();
+          const variantId = productData.variants[0]?.id;
+          if (!variantId) throw new Error('No variant found');
+
+          const addRes = await fetch('/cart/add.js', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ items: [{ id: variantId, quantity: 1 }] })
+          });
+          if (!addRes.ok) throw new Error('Failed to add to cart');
+
+          await fetchCart();
+
+          const cartItem = cartItems.find(item => item.variant_id === variantId);
+          if (cartItem) {
+            productEl.querySelector('.add-to-cart-btn').remove();
+            const actionsDiv = productEl.querySelector('.product-actions');
+            actionsDiv.innerHTML = `
+              <div class="quantity-controls">
+                <button class="quantity-btn minus" data-variant-id="${cartItem.variant_id}">-</button>
+                <span class="quantity-display">${cartItem.quantity}</span>
+                <button class="quantity-btn plus" data-variant-id="${cartItem.variant_id}">+</button>
+              </div>
+            `;
+            addEventListeners();
+          }
+        } catch (err) {
+          console.error(err);
+          alert('Failed to add product to cart');
+          e.target.textContent = 'Add to Cart';
+          e.target.disabled = false;
+        }
+      });
+    });
+
+    document.querySelectorAll('.quantity-btn').forEach(btn => {
+      btn.addEventListener('click', async e => {
+        const variantId = parseInt(e.target.dataset.variantId);
+        const qtyDisplay = e.target.closest('.quantity-controls').querySelector('.quantity-display');
+        let qty = parseInt(qtyDisplay.textContent);
+
+        if (e.target.classList.contains('plus')) qty++;
+        if (e.target.classList.contains('minus')) qty--;
+
+        try {
+          if (qty <= 0) {
+            await removeFromCart(variantId);
+            const productEl = e.target.closest('.recent-order-product');
+            productEl.querySelector('.quantity-controls').remove();
+            const actionsDiv = productEl.querySelector('.product-actions');
+            actionsDiv.innerHTML = `<button class="add-to-cart-btn" data-product-id="${variantId}">Add to Cart</button>`;
+            addEventListeners();
+          } else {
+            await updateCartQuantity(variantId, qty);
+            qtyDisplay.textContent = qty;
+          }
+
+          await fetchCart();
+        } catch (err) {
+          console.error(err);
+          alert('Failed to update cart');
+        }
+      });
+    });
+  }
+
+  async function updateCartQuantity(variantId, quantity) {
+    const res = await fetch('/cart/change.js', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: variantId.toString(), quantity: parseInt(quantity) })
+    });
+    if (!res.ok) throw new Error('Failed to update cart quantity');
+    return await res.json();
+  }
+
+  async function removeFromCart(variantId) {
+    const res = await fetch('/cart/change.js', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: variantId.toString(), quantity: 0 })
+    });
+    if (!res.ok) throw new Error('Failed to remove item from cart');
+    return await res.json();
+  }
+
+  function showError(message) {
+    errorElement.style.display = 'block';
+    errorElement.querySelector('p').textContent = message;
+  }
+
+  retryBtn.addEventListener('click', () => {
+    errorElement.style.display = 'none';
+    loadingElement.style.display = 'block';
+    fetchAndDisplayProducts();
+  });
+
+  async function startPolling() {
+    await fetchCart();
+    await fetchAndDisplayProducts();
+    pollingTimer = setInterval(fetchAndDisplayProducts, POLLING_INTERVAL);
+  }
+
+  function stopPolling() {
+    if (pollingTimer) clearInterval(pollingTimer);
+  }
+
+  startPolling();
+  window.addEventListener('beforeunload', stopPolling);
+});
+</script>
+
+{% schema %}
+{
+  "name": "Recent Ordered Products",
+  "target": "section",
+  "settings": [
+    {
+      "type": "select",
+      "id": "order_duration",
+      "label": "Show orders from",
+      "default": "24h",
+      "options": [
+        {"value": "24h", "label": "Past 24 hours"},
+        {"value": "7d", "label": "Past 7 days"}
+      ]
+    },
+    {
+      "type": "text",
+      "id": "title_text",
+      "label": "Section Title",
+      "default": "Recently Ordered Products"
+    },
+    {
+      "type": "range",
+      "id": "title_size",
+      "label": "Title Font Size",
+      "min": 20,
+      "max": 60,
+      "step": 1,
+      "default": 32,
+      "unit": "px"
+    },
+    {
+      "type": "color",
+      "id": "title_color",
+      "label": "Title Color",
+      "default": "#000000"
+    },
+    {
+      "type": "select",
+      "id": "title_font_weight",
+      "label": "Title Font Weight",
+      "options": [
+        {"value": "400", "label": "Normal"},
+        {"value": "600", "label": "Semi Bold"},
+        {"value": "700", "label": "Bold"},
+        {"value": "800", "label": "Extra Bold"}
+      ],
+      "default": "700"
+    },
+    {
+      "type": "range",
+      "id": "columns_desktop",
+      "label": "Columns Desktop",
+      "min": 1,
+      "max": 6,
+      "step": 1,
+      "default": 4
+    },
+    {
+      "type": "range",
+      "id": "columns_tablet",
+      "label": "Columns Tablet",
+      "min": 1,
+      "max": 4,
+      "step": 1,
+      "default": 3
+    },
+    {
+      "type": "range",
+      "id": "columns_mobile",
+      "label": "Columns Mobile",
+      "min": 1,
+      "max": 3,
+      "step": 1,
+      "default": 2
+    },
+    {
+      "type": "range",
+      "id": "grid_gap",
+      "label": "Grid Gap",
+      "min": 10,
+      "max": 50,
+      "step": 5,
+      "default": 30,
+      "unit": "px"
+    },
+    {
+      "type": "header",
+      "content": "Card Styling"
+    },
+    {
+      "type": "color",
+      "id": "card_background",
+      "label": "Card Background",
+      "default": "#ffffff"
+    },
+    {
+      "type": "color",
+      "id": "card_border_color",
+      "label": "Card Border Color",
+      "default": "#e1e1e1"
+    },
+    {
+      "type": "color",
+      "id": "card_hover_border",
+      "label": "Hover Border Color",
+      "default": "#3498db"
+    },
+    {
+      "type": "range",
+      "id": "card_border_width",
+      "label": "Border Width",
+      "min": 0,
+      "max": 5,
+      "step": 1,
+      "default": 1,
+      "unit": "px"
+    },
+    {
+      "type": "range",
+      "id": "card_border_radius",
+      "label": "Border Radius",
+      "min": 0,
+      "max": 30,
+      "step": 1,
+      "default": 12,
+      "unit": "px"
+    },
+    {
+      "type": "range",
+      "id": "card_padding",
+      "label": "Card Padding",
+      "min": 10,
+      "max": 50,
+      "step": 5,
+      "default": 20,
+      "unit": "px"
+    },
+    {
+      "type": "range",
+      "id": "hover_lift",
+      "label": "Hover Lift",
+      "min": 0,
+      "max": 20,
+      "step": 1,
+      "default": 8,
+      "unit": "px"
+    },
+    {
+      "type": "range",
+      "id": "hover_shadow",
+      "label": "Hover Shadow Opacity",
+      "min": 0,
+      "max": 100,
+      "step": 5,
+      "default": 10,
+      "unit": "%"
+    },
+    {
+      "type": "select",
+      "id": "card_style_type",
+      "label": "Card Border Style",
+      "options": [
+        {"value": "", "label": "Default"},
+        {"value": "card-color-primary", "label": "Primary Color Border"},
+        {"value": "card-color-secondary", "label": "Secondary Color Border"}
+      ],
+      "default": ""
+    },
+    {
+      "type": "header",
+      "content": "Product Image"
+    },
+    {
+      "type": "range",
+      "id": "image_ratio",
+      "label": "Image Aspect Ratio",
+      "min": 5,
+      "max": 20,
+      "step": 1,
+      "default": 10,
+      "info": "10 = 1:1 (square), 15 = 1.5:1, etc"
+    },
+    {
+      "type": "select",
+      "id": "image_fit",
+      "label": "Image Fit",
+      "options": [
+        {"value": "contain", "label": "Contain (Show full image)"},
+        {"value": "cover", "label": "Cover (Fill container)"},
+        {"value": "fill", "label": "Fill (Stretch)"}
+      ],
+      "default": "contain"
+    },
+    {
+      "type": "range",
+      "id": "image_scale",
+      "label": "Hover Zoom Scale",
+      "min": 100,
+      "max": 130,
+      "step": 5,
+      "default": 105,
+      "unit": "%"
+    },
+    {
+      "type": "header",
+      "content": "Product Title"
+    },
+    {
+      "type": "range",
+      "id": "product_title_size",
+      "label": "Title Font Size",
+      "min": 12,
+      "max": 24,
+      "step": 1,
+      "default": 16,
+      "unit": "px"
+    },
+    {
+      "type": "color",
+      "id": "product_title_color",
+      "label": "Title Color",
+      "default": "#333333"
+    },
+    {
+      "type": "select",
+      "id": "product_title_weight",
+      "label": "Title Font Weight",
+      "options": [
+        {"value": "400", "label": "Normal"},
+        {"value": "500", "label": "Medium"},
+        {"value": "600", "label": "Semi Bold"},
+        {"value": "700", "label": "Bold"}
+      ],
+      "default": "600"
+    },
+    {
+      "type": "range",
+      "id": "title_max_lines",
+      "label": "Max Title Lines",
+      "min": 1,
+      "max": 3,
+      "step": 1,
+      "default": 2
+    },
+    {
+      "type": "header",
+      "content": "Product Price"
+    },
+    {
+      "type": "color",
+      "id": "price_display_color",
+      "label": "Price Color",
+      "default": "#2ecc71"
+    },
+    {
+      "type": "range",
+      "id": "price_display_size",
+      "label": "Price Font Size",
+      "min": 14,
+      "max": 32,
+      "step": 1,
+      "default": 20,
+      "unit": "px"
+    },
+    {
+      "type": "select",
+      "id": "price_display_weight",
+      "label": "Price Font Weight",
+      "options": [
+        {"value": "400", "label": "Normal"},
+        {"value": "600", "label": "Semi Bold"},
+        {"value": "700", "label": "Bold"},
+        {"value": "800", "label": "Extra Bold"}
+      ],
+      "default": "700"
+    },
+    {
+      "type": "header",
+      "content": "Buttons"
+    },
+    {
+      "type": "color",
+      "id": "btn_background",
+      "label": "Button Background",
+      "default": "#3498db"
+    },
+    {
+      "type": "color",
+      "id": "btn_hover_bg",
+      "label": "Hover Background",
+      "default": "#2980b9"
+    },
+    {
+      "type": "color",
+      "id": "btn_text_color",
+      "label": "Button Text Color",
+      "default": "#ffffff"
+    },
+    {
+      "type": "range",
+      "id": "btn_radius",
+      "label": "Button Radius",
+      "min": 0,
+      "max": 20,
+      "step": 1,
+      "default": 6,
+      "unit": "px"
+    },
+    {
+      "type": "select",
+      "id": "button_style_type",
+      "label": "Button Style",
+      "options": [
+        {"value": "solid", "label": "Solid"},
+        {"value": "outline", "label": "Outline"}
+      ],
+      "default": "solid"
+    },
+    {
+      "type": "color",
+      "id": "qty_bg",
+      "label": "Quantity Background",
+      "default": "#f8f9fa"
+    }
+  ]
+}
+{% endschema %}

@@ -1,0 +1,337 @@
+{% comment %}
+Collection Products — Hybrid Block (App Extension compatible)
+Fixed for Theme App Extension rules:
+• No paginate (blocks don't support paginate in extension context)
+• Removed unsupported schema keys (max_blocks, presets)
+• Schema includes required "target": "section" and name ≤ 25 chars
+• Replaced deprecated img_url → image_url
+• Range steps adjusted to satisfy validator
+• No empty string defaults
+
+Drop this file into your extension's blocks/ folder as collection-products.liquid
+{% endcomment %}
+
+{% comment %} {% liquid
+  assign collection_obj = section.settings.collection
+  assign max_products = section.settings.max_products | default: 8
+  assign columns = section.settings.columns | default: 4
+  assign mobile_columns = section.settings.mobile_columns | default: 2
+  assign columns_gap = section.settings.columns_gap | default: 16
+  assign rows_gap = section.settings.rows_gap | default: 24
+  assign card_padding = section.settings.card_padding | default: 12
+  assign card_radius = section.settings.card_radius | default: 8
+  assign card_shadow = section.settings.card_shadow | default: 'none'
+  assign image_ratio = section.settings.image_ratio | default: 'square'
+  assign show_title = section.settings.show_title
+  assign show_price = section.settings.show_price
+  assign section_width = section.settings.section_width | default: 'page-width'
+  assign padding_top = section.settings.padding_top | default: 32
+  assign padding_bottom = section.settings.padding_bottom | default: 32
+%} {% endcomment %}
+
+
+{% liquid
+  assign collection_obj = block.settings.collection
+  assign max_products = block.settings.max_products | default: 8
+  assign columns = block.settings.columns | default: 4
+  assign mobile_columns = block.settings.mobile_columns | default: 2
+  assign columns_gap = block.settings.columns_gap | default: 16
+  assign rows_gap = block.settings.rows_gap | default: 24
+  assign card_padding = block.settings.card_padding | default: 12
+  assign card_radius = block.settings.card_radius | default: 8
+  assign card_shadow = block.settings.card_shadow | default: 'none'
+  assign image_ratio = block.settings.image_ratio | default: 'square'
+  assign show_title = block.settings.show_title
+  assign show_price = block.settings.show_price
+  assign section_width = block.settings.section_width | default: 'page-width'
+  assign padding_top = block.settings.padding_top | default: 32
+  assign padding_bottom = block.settings.padding_bottom | default: 32
+%}
+
+
+<style>
+.collection-products-section-{{ section.id }} {
+  padding-block-start: {{ padding_top }}px;
+  padding-block-end: {{ padding_bottom }}px;
+}
+.collection-products-section-{{ section.id }} .collection-products-grid {
+  display: grid;
+  grid-template-columns: repeat({{ columns }}, 1fr);
+  gap: {{ rows_gap }}px {{ columns_gap }}px;
+}
+@media (max-width: 740px) {
+  .collection-products-section-{{ section.id }} .collection-products-grid {
+    grid-template-columns: repeat({{ mobile_columns }}, 1fr);
+  }
+}
+
+.collection-products-section-{{ section.id }} .product-card {
+  padding: {{ card_padding }}px;
+  border-radius: {{ card_radius }}px;
+  text-align: center;
+  background: var(--card-bg, transparent);
+  {% if card_shadow == 'small' %}
+  box-shadow: 0 2px 6px rgba(0,0,0,0.08);
+  {% elsif card_shadow == 'medium' %}
+  box-shadow: 0 6px 18px rgba(0,0,0,0.10);
+  {% elsif card_shadow == 'large' %}
+  box-shadow: 0 12px 36px rgba(0,0,0,0.12);
+  {% endif %}
+}
+.collection-products-section-{{ section.id }} .product-card .p-image {
+  width: 100%;
+  height: auto;
+  display: block;
+  margin: 0 auto 12px auto;
+  border-radius: calc({{ card_radius }}px - 2px);
+  object-fit: cover;
+}
+.collection-products-section-{{ section.id }} .p-title { font-size: 1rem; margin: 6px 0; }
+.collection-products-section-{{ section.id }} .p-price { font-weight: 600; margin-bottom: 8px; }
+{% comment %} .collection-products-section-{{ section.id }} .add-btn { background: var(--button-bg, #111); color: var(--button-fg, #fff); padding: 10px 16px; border-radius:6px; border: none; cursor: pointer; } {% endcomment %}
+.collection-products-section-{{ section.id }} .qty-box { display:flex; justify-content:center; align-items:center; gap:10px; }
+.collection-products-section-{{ section.id }} .qty-btn { background:#eee; border:none; padding:6px 10px; border-radius:6px; cursor:pointer; }
+.collection-products-section-{{ section.id }} .add-btn {
+  background: {{ block.settings.button_color }};
+  color: #fff;
+  padding: 12px 18px;
+  border-radius: 6px;
+  border: none;
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 600;
+  transition: all 0.2s ease;
+}
+
+.collection-products-section-{{ section.id }} .add-btn:hover {
+  opacity: 0.85;
+  transform: translateY(-1px);
+}
+
+</style>
+
+<div class="collection-products-section-{{ section.id }} {{ section_width }}">
+  {% if block.settings.section_title != blank %}
+    <div class="section-header">
+      <h2>{{ block.settings.section_title }}</h2>
+    </div>
+  {% endif %}
+  {% comment %} {% if section.settings.section_title != blank %}
+    <div class="section-header">
+      <h2>{{ section.settings.section_title }}</h2>
+    </div>
+  {% endif %} {% endcomment %}
+
+  <div class="collection-products-grid">
+    {% if collection_obj and collection_obj.products_count > 0 %}
+      {% for product in collection_obj.products limit: max_products %}
+
+        {% assign in_cart = false %}
+        {% assign cart_item = nil %}
+        {% for item in cart.items %}
+          {% if item.product_id == product.id %}
+            {% assign in_cart = true %}
+            {% assign cart_item = item %}
+          {% endif %}
+        {% endfor %}
+
+        <div class="product-card" data-product-id="{{ product.id }}">
+
+          {% comment %} {% case image_ratio %}
+            {% when 'square' %}
+              <img class="p-image" src="{{ product.featured_media}}" alt="{{ product.title }}" height="600" width="600">
+            {% when 'portrait' %}
+              <img class="p-image" src="{{ product.featured_media }}" alt="{{ product.title }}" height="400" width="600">
+            {% when 'landscape' %}
+              <img class="p-image" src="{{ product.featured_media }}" alt="{{ product.title }}" height="800" width="500">
+            {% else %}
+              <img class="p-image" src="{{ product.featured_media}}" alt="{{ product.title }}" height="600" width="600">  
+          {% endcase %} {% endcomment %}
+{% case image_ratio %}
+  {% when 'square' %}
+    <img class="p-image"
+      src="{{ product.featured_media | image_url: width: 600, height: 600 }}"
+      alt="{{ product.title }}"
+      width="600"
+      height="600">
+
+  {% when 'portrait' %}
+    <img class="p-image"
+      src="{{ product.featured_media | image_url: width: 400, height: 600 }}"
+      alt="{{ product.title }}"
+      width="400"
+      height="600">
+
+  {% when 'landscape' %}
+    <img class="p-image"
+      src="{{ product.featured_media | image_url: width: 800, height: 500 }}"
+      alt="{{ product.title }}"
+      width="800"
+      height="500">
+
+  {% else %}
+    <img class="p-image"
+      src="{{ product.featured_media | image_url: width: 600 }}"
+      alt="{{ product.title }}"
+      width="600"
+      height="600">
+{% endcase %}
+
+          {% if show_title %}
+            <h3 class="p-title">{{ product.title }}</h3>
+          {% endif %}
+
+          {% if show_price %}
+            <p class="p-price">{{ product.price | money }}</p>
+          {% endif %}
+
+          {% if in_cart %}
+            <div class="qty-box" data-key="{{ cart_item.key }}" data-variant="{{ cart_item.variant_id }}">
+              <button class="qty-btn dec-btn" data-key="{{ cart_item.key }}">–</button>
+              <span class="qty">{{ cart_item.quantity }}</span>
+              <button class="qty-btn inc-btn" data-key="{{ cart_item.key }}">+</button>
+            </div>
+          {% else %}
+            {% assign first_variant = product.variants.first %}
+<button 
+  class="add-btn" 
+  data-variant-id="{{ first_variant.id }}"
+  style="background: {{ block.settings.button_color }};"
+>
+  {{ block.settings.add_to_cart_label }}
+</button>
+
+            {% comment %} <button class="add-btn" data-variant-id="{{ first_variant.id }}">{{ block.settings.add_to_cart_label }}</button> {% endcomment %}
+            {% comment %} <button class="add-btn" data-variant-id="{{ first_variant.id }}">{{ section.settings.add_to_cart_label }}</button> {% endcomment %}
+          {% endif %}
+
+        </div>
+      {% endfor %}
+    {% else %}
+      <div class="no-products">{{ block.settings.empty_message }}</div>
+      {% comment %} <div class="no-products">{{ section.settings.empty_message }}</div> {% endcomment %}
+    {% endif %}
+  </div>
+
+</div>
+
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  async function fetchCart() {
+    const res = await fetch('/cart.js');
+    return await res.json();
+  }
+
+  function renderQtyBoxForVariant(variantId, item) {
+    const addBtn = document.querySelector(`.add-btn[data-variant-id="${variantId}"]`);
+    if (!addBtn) return;
+
+    addBtn.outerHTML = `
+      <div class="qty-box" data-key="${item.key}" data-variant="${item.variant_id}">
+        <button class="qty-btn dec-btn" data-key="${item.key}">–</button>
+        <span class="qty">${item.quantity}</span>
+        <button class="qty-btn inc-btn" data-key="${item.key}">+</button>
+      </div>
+    `;
+  }
+
+  document.body.addEventListener('click', async (e) => {
+    if (e.target.matches('.add-btn')) {
+      const btn = e.target;
+      const variantId = btn.dataset.variantId;
+      btn.disabled = true;
+      btn.innerText = btn.dataset.loadingLabel || 'Adding...';
+
+      await fetch('/cart/add.js', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ items: [{ id: variantId, quantity: 1 }] })
+      });
+
+      const cart = await fetchCart();
+      const item = cart.items.find(i => String(i.variant_id) === String(variantId));
+      if (item) renderQtyBoxForVariant(variantId, item);
+    }
+
+    if (e.target.matches('.inc-btn')) {
+      const key = e.target.dataset.key;
+      const box = e.target.closest('.qty-box');
+      const qtySpan = box.querySelector('.qty');
+      const newQty = parseInt(qtySpan.innerText, 10) + 1;
+
+      await fetch('/cart/change.js', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: key, quantity: newQty })
+      });
+
+      qtySpan.innerText = newQty;
+    }
+
+    if (e.target.matches('.dec-btn')) {
+      const key = e.target.dataset.key;
+      const box = e.target.closest('.qty-box');
+      const qtySpan = box.querySelector('.qty');
+      const newQty = parseInt(qtySpan.innerText, 10) - 1;
+
+      if (newQty <= 0) {
+        await fetch('/cart/change.js', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ id: key, quantity: 0 })
+        });
+
+        const variantId = box.dataset.variant;
+        box.outerHTML = `<button class="add-btn" data-variant-id="${variantId}">${'Add to cart'}</button>`;
+        return;
+      }
+
+      await fetch('/cart/change.js', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: key, quantity: newQty })
+      });
+
+      qtySpan.innerText = newQty;
+    }
+  });
+});
+</script>
+
+{% schema %}
+{
+  "name": "Collection Products Block",
+  "target": "section",
+  "settings": [
+    { "type": "collection", "id": "collection", "label": "Select collection" },
+    { "type": "text", "id": "section_title", "label": "Section title", "default": "Products" },
+
+    { "type": "range", "id": "max_products", "label": "Max products", "min": 1, "max": 24, "step": 1, "default": 8 },
+
+    { "type": "range", "id": "columns", "label": "Desktop columns", "min": 1, "max": 6, "step": 1, "default": 4 },
+    { "type": "select", "id": "mobile_columns", "label": "Mobile columns", "options": [{"value":"1","label":"1"},{"value":"2","label":"2"},{"value":"3","label":"3"}], "default": "2" },
+
+    { "type": "range", "id": "columns_gap", "label": "Column gap (px)", "min": 0, "max": 64, "step": 1, "default": 16 },
+    { "type": "range", "id": "rows_gap", "label": "Row gap (px)", "min": 0, "max": 64, "step": 1, "default": 24 },
+
+    { "type": "select", "id": "image_ratio", "label": "Image ratio", "options": [{"value":"square","label":"Square"},{"value":"portrait","label":"Portrait"},{"value":"landscape","label":"Landscape"},{"value":"natural","label":"Natural"}], "default":"square" },
+
+    { "type": "checkbox", "id": "show_title", "label": "Show title", "default": true },
+    { "type": "checkbox", "id": "show_price", "label": "Show price", "default": true },
+
+    { "type": "text", "id": "add_to_cart_label", "label": "Add to cart label", "default": "Add to cart" },
+
+    { "type": "select", "id": "card_shadow", "label": "Card shadow", "options": [{"value":"none","label":"None"},{"value":"small","label":"Small"},{"value":"medium","label":"Medium"},{"value":"large","label":"Large"}], "default": "none" },
+    { "type": "range", "id": "card_padding", "label": "Card padding (px)", "min": 0, "max": 48, "step": 1, "default": 12 },
+    { "type": "range", "id": "card_radius", "label": "Card border radius (px)", "min": 0, "max": 48, "step": 1, "default": 8 },
+
+    { "type": "select", "id": "section_width", "label": "Section width", "options": [{"value":"page-width","label":"Page width"},{"value":"full-width","label":"Full width"}], "default":"page-width" },
+    { "type": "range", "id": "padding_top", "label": "Padding top (px)", "min": 0, "max": 200, "step": 2, "default": 32 },
+    { "type": "range", "id": "padding_bottom", "label": "Padding bottom (px)", "min": 0, "max": 200, "step": 2, "default": 32 },
+
+    { "type": "text", "id": "empty_message", "label": "Empty collection message", "default": "No products found in this collection." },
+
+    { "type": "color","id": "button_color","label": "Add to Cart Button Color","default": "#000000"}
+  ]
+}
+{% endschema %}

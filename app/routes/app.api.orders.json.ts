@@ -1,42 +1,52 @@
-// C:\Niharika\recent-product\app\routes\api.orders.json.ts
-import { authenticate } from "../shopify.server";
 import type { LoaderFunctionArgs } from "react-router";
+import { authenticate } from "../shopify.server";
 
-export const loader = async ({ request }: LoaderFunctionArgs) => {
-  console.log('🛠️ API Route hit!');
-  console.log('🛠️ Request URL:', request.url);
-  
+export async function loader({ request }: LoaderFunctionArgs) {
   try {
+    // Authenticate merchant and get Admin API client
     const { admin } = await authenticate.admin(request);
-    
-    const ordersResponse = await admin.graphql(`
-      query {
-        orders(first: 20, query: "status:any", sortKey: CREATED_AT, reverse: true) {
+
+    if (!admin) {
+      return new Response(
+        JSON.stringify({
+          success: false,
+          error: "Admin API session not found. Merchant is not authenticated.",
+          products: []
+        }),
+        {
+          status: 401,
+          headers: { "Content-Type": "application/json" },
+        }
+      );
+    }
+
+    const now = new Date();
+    const twentyFourHoursAgo = new Date(now.getTime() - 24 * 60 * 60 * 1000);
+
+    const ordersQuery = `
+      query getRecentOrders {
+        orders(first: 250, query: "created_at:>='${twentyFourHoursAgo.toISOString()}'") {
           edges {
             node {
               id
-              name
-              lineItems(first: 20) {
+              lineItems(first: 100) {
                 edges {
                   node {
                     quantity
-                    title
+                    product {
+                      id
+                      title
+                      description
+                      featuredImage { url altText }
+                      priceRange { minVariantPrice { amount currencyCode } }
+                      handle
+                      vendor
+                      tags
+                    }
                     variant {
-                      product {
-                        id
-                        title
-                        handle
-                        featuredImage {
-                          url
-                          altText
-                        }
-                        priceRange {
-                          minVariantPrice {
-                            amount
-                            currencyCode
-                          }
-                        }
-                      }
+                      title
+                      price
+                      image { url altText }
                     }
                   }
                 }
@@ -45,71 +55,73 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
           }
         }
       }
-    `);
+    `;
 
-    const jsonData = await ordersResponse.json();
-    console.log('🛠️ GraphQL response:', jsonData);
-    
-    const orders = jsonData.data?.orders?.edges || [];
-    const products: any[] = [];
-    const productIds = new Set();
-    
-    orders.forEach((order: any) => {
+    const response = await admin.graphql(ordersQuery);
+    const data = await response.json();
+
+    const productsMap = new Map();
+
+    data.data?.orders?.edges?.forEach((order: any) => {
       order.node.lineItems.edges.forEach((item: any) => {
-        if (item.node.variant?.product && !productIds.has(item.node.variant.product.id)) {
-          productIds.add(item.node.variant.product.id);
-          products.push({
-            node: item.node.variant.product
+        const p = item.node.product;
+        const v = item.node.variant;
+
+        if (!p) return;
+
+        const pid = p.id.split("/").pop();
+
+        if (!productsMap.has(pid)) {
+          productsMap.set(pid, {
+            id: pid,
+            title: p.title,
+            description: p.description || "",
+            image: p.featuredImage?.url || v?.image?.url || "",
+            imageAlt: p.featuredImage?.altText || v?.image?.altText || "",
+            handle: p.handle,
+            url: `/products/${p.handle}`,
+            vendor: p.vendor,
+            tags: p.tags,
+            price: v?.price || p.priceRange.minVariantPrice.amount,
+            currencyCode: p.priceRange.minVariantPrice.currencyCode,
+            soldCount: item.node.quantity,
           });
+        } else {
+          const existing = productsMap.get(pid);
+          existing.soldCount += item.node.quantity;
         }
       });
     });
-    
-    const responseData = {
-      success: true,
-      products: products.slice(0, 12),
-      timestamp: new Date().toISOString(),
-      count: products.length
-    };
-    
-    // ✅ Add CORS headers for App Proxy
-    return new Response(JSON.stringify(responseData), {
-      headers: { 
-        "Content-Type": "application/json",
-        "Cache-Control": "no-cache, max-age=300",
-        "Access-Control-Allow-Origin": "*", // Allow all origins for proxy
-        "Access-Control-Allow-Methods": "GET, OPTIONS",
-        "Access-Control-Allow-Headers": "Content-Type, Authorization"
-      }
-    });
-    
-  } catch (error: any) {
-    console.error('❌ API Error:', error);
-    
-    return new Response(JSON.stringify({
-      success: false,
-      error: error.message,
-      products: []
-    }), {
-      status: 500,
-      headers: { 
-        "Content-Type": "application/json",
-        "Access-Control-Allow-Origin": "*"
-      }
-    });
-  }
-};
 
-// ✅ Handle OPTIONS requests for CORS
-export async function action({ request }: LoaderFunctionArgs) {
-  if (request.method === "OPTIONS") {
-    return new Response(null, {
-      headers: {
-        "Access-Control-Allow-Origin": "*",
-        "Access-Control-Allow-Methods": "GET, OPTIONS",
-        "Access-Control-Allow-Headers": "Content-Type, Authorization"
+    const products = Array.from(productsMap.values()).sort(
+      (a, b) => b.soldCount - a.soldCount
+    );
+
+    return new Response(
+      JSON.stringify({
+        success: true,
+        products,
+        total: products.length,
+        timeRange: "24 hours",
+        generatedAt: now.toISOString()
+      }),
+      {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
       }
-    });
+    );
+
+  } catch (error: any) {
+    return new Response(
+      JSON.stringify({
+        success: false,
+        error: error.message,
+        products: []
+      }),
+      {
+        status: 500,
+        headers: { "Content-Type": "application/json" },
+      }
+    );
   }
-  return new Response(null, { status: 405 });
 }

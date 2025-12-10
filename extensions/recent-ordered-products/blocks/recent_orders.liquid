@@ -1,7 +1,6 @@
 {% comment %}
-Recent Orders — Hybrid Block (App Extension compatible)
-Admin customizable styles like Collection Products block.
-Drop this into your extension's blocks/ folder as recent-orders.liquid
+Recent Orders — Refactored with Shared Utilities
+Cleaner code using CartUtils
 {% endcomment %}
 
 {% liquid
@@ -137,32 +136,14 @@ Drop this into your extension's blocks/ folder as recent-orders.liquid
   border-color: {{ card_hover_border }};
 }
 
-{% comment %} .product-image-container {
-  position: relative;
-  margin-bottom: 20px;
-  overflow: hidden;
-  border-radius: 8px;
-  aspect-ratio: {{ image_ratio }};
-}
-.product-image {
-  width: 100%;
-  height: 100%;
-  object-fit: {{ image_fit }};
-  transition: transform 0.5s ease;
-}
-.recent-order-product:hover .product-image {
-  transform: scale({{ image_scale | times: 0.01 }});
-} {% endcomment %}
-
 .product-image-container {
   position: relative;
   margin-bottom: 20px;
   overflow: hidden;
   border-radius: 8px;
   width: 100%;
-  /* Use a ratio like 1:1, 4:3, 16:9 */
   aspect-ratio: {{ image_ratio | default: 1 }} / 1;
-  min-height: 200px; /* ensures container isn't tiny */
+  min-height: 200px;
 }
 
 .product-image {
@@ -267,6 +248,9 @@ Drop this into your extension's blocks/ folder as recent-orders.liquid
 }
 </style>
 
+<!-- Load shared cart utilities -->
+<script src="{{ 'cart-utils.js' | asset_url }}" defer></script>
+
 <div
   id="recent-orders-block-{{ section.id }}"
   class="recent-orders-block"
@@ -302,20 +286,92 @@ Drop this into your extension's blocks/ folder as recent-orders.liquid
     const POLLING_INTERVAL = 1000;
     let pollingTimer = null;
     let lastProducts = [];
-    let cartItems = [];
     let firstLoad = true;
 
     const shopDomain = '{{ shop.permanent_domain }}';
-    const tunnelUrl = 'https://declared-lessons-exposure-zus.trycloudflare.com';
+    const tunnelUrl = 'https://stocks-applicable-ours-consent.trycloudflare.com';
 
-    async function fetchCart() {
-      try {
-        const response = await fetch('/cart.js');
-        const cart = await response.json();
-        cartItems = cart.items || [];
-      } catch (error) {
-        console.error('❌ Error fetching cart:', error);
+    // Wait for CartUtils to be available
+    const waitForCartUtils = setInterval(() => {
+      if (typeof window.CartUtils !== 'undefined' && window.CartEvents) {
+        clearInterval(waitForCartUtils);
+        startPolling();
+        
+        // Subscribe to cart updates
+        window.CartEvents.subscribe((eventType, data) => {
+          if (eventType === 'cartUpdated') {
+            updateProductDisplay();
+          }
+        });
       }
+    }, 100);
+
+    // Function to update product display based on current cart
+    function updateProductDisplay() {
+      const cartItems = window.CartUtils.getCartItems();
+      const productCards = blockElement.querySelectorAll('.recent-order-product');
+      
+      productCards.forEach(card => {
+        const productHandle = card.dataset.productHandle;
+        const productId = card.dataset.productId;
+        
+        if (productId) {
+          const cartItem = window.CartUtils.findCartItemByProduct(productId);
+          const inCartQuantity = cartItem ? cartItem.quantity : 0;
+          const actionsDiv = card.querySelector('.product-actions');
+          const existingIndicator = card.querySelector('.in-cart-indicator');
+          
+          // Update "In Cart" indicator
+          if (inCartQuantity > 0 && !existingIndicator) {
+            card.insertAdjacentHTML('afterbegin', 
+              '<div class="in-cart-indicator">In Cart</div>'
+            );
+          } else if (inCartQuantity === 0 && existingIndicator) {
+            existingIndicator.remove();
+          }
+          
+          // Check what's currently displayed
+          const hasQuantityControls = actionsDiv.querySelector('.quantity-controls');
+          const hasAddToCartButton = actionsDiv.querySelector('.add-to-cart-btn');
+          
+          if (inCartQuantity > 0 && !hasQuantityControls) {
+            // Replace add to cart button with quantity controls
+            actionsDiv.innerHTML = window.CartUtils.createQuantityControls(
+              cartItem.variant_id, 
+              inCartQuantity,
+              {
+                qtyBg: '{{ qty_bg }}',
+                borderColor: '{{ card_border_color }}',
+                btnBg: '{{ btn_bg }}',
+                btnRadius: {{ btn_radius }}
+              }
+            );
+          } else if (inCartQuantity === 0 && !hasAddToCartButton) {
+            // Replace quantity controls with add to cart button
+            const variantId = actionsDiv.querySelector('.quantity-controls')?.dataset.variantId || 
+                             actionsDiv.querySelector('.add-to-cart-btn')?.dataset.variantId;
+            
+            actionsDiv.innerHTML = window.CartUtils.createAddToCartButton(
+              variantId,
+              productHandle,
+              {
+                label: 'Add to Cart',
+                btnBg: '{{ btn_bg }}',
+                btnHoverBg: '{{ btn_hover_bg }}',
+                btnTextColor: '{{ btn_text_color }}',
+                btnRadius: {{ btn_radius }},
+                buttonStyle: '{{ button_style_type }}'
+              }
+            );
+          } else if (inCartQuantity > 0 && hasQuantityControls) {
+            // Update quantity display
+            const qtyDisplay = actionsDiv.querySelector('.quantity-display');
+            if (qtyDisplay) {
+              qtyDisplay.textContent = inCartQuantity;
+            }
+          }
+        }
+      });
     }
 
     async function fetchAndDisplayProducts() {
@@ -372,6 +428,8 @@ Drop this into your extension's blocks/ folder as recent-orders.liquid
         return;
       }
 
+      const cartItems = window.CartUtils.getCartItems();
+
       products.forEach((product) => {
         const p = product.node || product;
         const productId = p.id?.split('/').pop() || '';
@@ -379,12 +437,16 @@ Drop this into your extension's blocks/ folder as recent-orders.liquid
         const price = p.priceRange?.minVariantPrice || { amount: '0.00', currencyCode: 'USD' };
         const vendor = p.vendor || '';
         const image = p.featuredImage?.url || '//cdn.shopify.com/s/assets/no-image-2048.gif';
+        const productHandle = p.handle || '';
 
-        const cartItem = cartItems.find((item) => item.product_id.toString() === productId);
+        const cartItem = window.CartUtils.findCartItemByProduct(productId);
         const inCartQuantity = cartItem ? cartItem.quantity : 0;
 
         const productEl = document.createElement('div');
         productEl.className = 'recent-order-product';
+        productEl.dataset.productHandle = productHandle;
+        productEl.dataset.productId = productId;
+        
         productEl.innerHTML = `
         ${inCartQuantity > 0 ? '<div class="in-cart-indicator">In Cart</div>' : ''}
         <div class="product-image-container">
@@ -396,119 +458,106 @@ Drop this into your extension's blocks/ folder as recent-orders.liquid
         <div class="product-actions">
           ${
             inCartQuantity > 0
-              ? `
-            <div class="quantity-controls">
-              <button class="quantity-btn minus" data-variant-id="${cartItem?.variant_id}">-</button>
-              <span class="quantity-display">${inCartQuantity}</span>
-              <button class="quantity-btn plus" data-variant-id="${cartItem?.variant_id}">+</button>
-            </div>
-          `
-              : `
-            <button class="add-to-cart-btn" data-product-id="${productId}" data-product-handle="${p.handle}">Add to Cart</button>
-          `
+              ? window.CartUtils.createQuantityControls(cartItem.variant_id, inCartQuantity, {
+                  qtyBg: '{{ qty_bg }}',
+                  borderColor: '{{ card_border_color }}',
+                  btnBg: '{{ btn_bg }}',
+                  btnRadius: {{ btn_radius }}
+                })
+              : window.CartUtils.createAddToCartButton(null, productHandle, {
+                  label: 'Add to Cart',
+                  btnBg: '{{ btn_bg }}',
+                  btnHoverBg: '{{ btn_hover_bg }}',
+                  btnTextColor: '{{ btn_text_color }}',
+                  btnRadius: {{ btn_radius }},
+                  buttonStyle: '{{ button_style_type }}'
+                })
           }
         </div>`;
         gridElement.appendChild(productEl);
       });
-
-      addEventListeners();
     }
 
-    function addEventListeners() {
-      document.querySelectorAll('.add-to-cart-btn').forEach((btn) => {
-        btn.addEventListener('click', async (e) => {
-          const productHandle = e.target.dataset.productHandle;
-          const productEl = e.target.closest('.recent-order-product');
-          e.target.textContent = 'Adding...';
-          e.target.disabled = true;
+    // Event delegation for cart actions
+    gridElement.addEventListener('click', async (e) => {
+      // Handle add to cart
+      if (e.target.matches('.add-to-cart-btn')) {
+        const button = e.target;
+        const productCard = button.closest('.recent-order-product');
 
-          try {
-            const productRes = await fetch(`/products/${productHandle}.js`);
-            const productData = await productRes.json();
-            const variantId = productData.variants[0]?.id;
-            if (!variantId) throw new Error('No variant found');
+        await window.CartUtils.handleAddToCart(button, (btn, cartItem, variantId) => {
+          // Replace button with quantity controls
+          const actionsDiv = btn.closest('.product-actions');
+          actionsDiv.innerHTML = window.CartUtils.createQuantityControls(
+            variantId, 
+            cartItem.quantity,
+            {
+              qtyBg: '{{ qty_bg }}',
+              borderColor: '{{ card_border_color }}',
+              btnBg: '{{ btn_bg }}',
+              btnRadius: {{ btn_radius }}
+            }
+          );
 
-            const addRes = await fetch('/cart/add.js', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ items: [{ id: variantId, quantity: 1 }] }),
+          // Add "In Cart" indicator
+          if (!productCard.querySelector('.in-cart-indicator')) {
+            productCard.insertAdjacentHTML('afterbegin', 
+              '<div class="in-cart-indicator">In Cart</div>'
+            );
+          }
+          
+          // Trigger cart update event for other blocks
+          if (window.CartEvents) {
+            window.CartEvents.emit('cartUpdated', {
+              cart: window.CartUtils.cart,
+              itemAdded: cartItem,
+              variantId: variantId
             });
-            if (!addRes.ok) throw new Error('Failed to add to cart');
-
-            await fetchCart();
-
-            const cartItem = cartItems.find((item) => item.variant_id === variantId);
-            if (cartItem) {
-              productEl.querySelector('.add-to-cart-btn').remove();
-              const actionsDiv = productEl.querySelector('.product-actions');
-              actionsDiv.innerHTML = `
-              <div class="quantity-controls">
-                <button class="quantity-btn minus" data-variant-id="${cartItem.variant_id}">-</button>
-                <span class="quantity-display">${cartItem.quantity}</span>
-                <button class="quantity-btn plus" data-variant-id="${cartItem.variant_id}">+</button>
-              </div>
-            `;
-              addEventListeners();
-            }
-          } catch (err) {
-            console.error(err);
-            alert('Failed to add product to cart');
-            e.target.textContent = 'Add to Cart';
-            e.target.disabled = false;
           }
         });
-      });
+      }
 
-      document.querySelectorAll('.quantity-btn').forEach((btn) => {
-        btn.addEventListener('click', async (e) => {
-          const variantId = parseInt(e.target.dataset.variantId);
-          const qtyDisplay = e.target.closest('.quantity-controls').querySelector('.quantity-display');
-          let qty = parseInt(qtyDisplay.textContent);
+      // Handle quantity changes
+      if (e.target.matches('.quantity-btn')) {
+        const button = e.target;
+        const productCard = button.closest('.recent-order-product');
 
-          if (e.target.classList.contains('plus')) qty++;
-          if (e.target.classList.contains('minus')) qty--;
+        await window.CartUtils.handleQuantityChange(button, (btn, cartItem, variantId, qty) => {
+          if (qty === 0) {
+            // Replace quantity controls with add to cart button
+            const actionsDiv = btn.closest('.product-actions');
+            const productHandle = productCard.dataset.productHandle || '';
+            
+            actionsDiv.innerHTML = window.CartUtils.createAddToCartButton(
+              variantId,
+              productHandle,
+              {
+                label: 'Add to Cart',
+                btnBg: '{{ btn_bg }}',
+                btnHoverBg: '{{ btn_hover_bg }}',
+                btnTextColor: '{{ btn_text_color }}',
+                btnRadius: {{ btn_radius }},
+                buttonStyle: '{{ button_style_type }}'
+              }
+            );
 
-          try {
-            if (qty <= 0) {
-              await removeFromCart(variantId);
-              const productEl = e.target.closest('.recent-order-product');
-              productEl.querySelector('.quantity-controls').remove();
-              const actionsDiv = productEl.querySelector('.product-actions');
-              actionsDiv.innerHTML = `<button class="add-to-cart-btn" data-product-id="${variantId}">Add to Cart</button>`;
-              addEventListeners();
-            } else {
-              await updateCartQuantity(variantId, qty);
-              qtyDisplay.textContent = qty;
-            }
-
-            await fetchCart();
-          } catch (err) {
-            console.error(err);
-            alert('Failed to update cart');
+            // Remove "In Cart" indicator
+            const indicator = productCard.querySelector('.in-cart-indicator');
+            if (indicator) indicator.remove();
+          }
+          
+          // Trigger cart update event for other blocks
+          if (window.CartEvents) {
+            window.CartEvents.emit('cartUpdated', {
+              cart: window.CartUtils.cart,
+              itemChanged: cartItem,
+              variantId: variantId,
+              quantity: qty
+            });
           }
         });
-      });
-    }
-
-    async function updateCartQuantity(variantId, quantity) {
-      const res = await fetch('/cart/change.js', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id: variantId.toString(), quantity: parseInt(quantity) }),
-      });
-      if (!res.ok) throw new Error('Failed to update cart quantity');
-      return await res.json();
-    }
-
-    async function removeFromCart(variantId) {
-      const res = await fetch('/cart/change.js', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id: variantId.toString(), quantity: 0 }),
-      });
-      if (!res.ok) throw new Error('Failed to remove item from cart');
-      return await res.json();
-    }
+      }
+    });
 
     function showError(message) {
       errorElement.style.display = 'block';
@@ -522,7 +571,7 @@ Drop this into your extension's blocks/ folder as recent-orders.liquid
     });
 
     async function startPolling() {
-      await fetchCart();
+      await window.CartUtils.fetchCart();
       await fetchAndDisplayProducts();
       pollingTimer = setInterval(fetchAndDisplayProducts, POLLING_INTERVAL);
     }
@@ -531,14 +580,13 @@ Drop this into your extension's blocks/ folder as recent-orders.liquid
       if (pollingTimer) clearInterval(pollingTimer);
     }
 
-    startPolling();
     window.addEventListener('beforeunload', stopPolling);
   });
 </script>
 
 {% schema %}
 {
-  "name": "Recent",
+  "name": "@Recent",
   "target": "section",
   "settings": [
     { "type": "select", "id": "order_duration", "label": "Show orders from", "default": "24h", "options": [{"value":"24h","label":"Past 24 hours"},{"value":"7d","label":"Past 7 days"}] },
@@ -561,7 +609,6 @@ Drop this into your extension's blocks/ folder as recent-orders.liquid
     { "type": "range","id":"card_padding","label":"Card Padding","min":10,"max":50,"step":5,"default":20 },
     { "type": "range","id":"hover_lift","label":"Hover Lift","min":0,"max":20,"step":1,"default":8 },
     { "type": "range","id":"hover_shadow","label":"Hover Shadow Opacity","min":0,"max":100,"step":5,"default":10 },
-    { "type": "select","id":"card_style_type","label":"Card Border Style","options":[{"value":"","label":"Default"},{"value":"card-color-primary","label":"Primary Color Border"},{"value":"card-color-secondary","label":"Secondary Color Border"}],"default":""},
 
     { "type":"header","content":"Product Image"},
     { "type":"range","id":"image_ratio","label":"Image Aspect Ratio","min":5,"max":20,"step":1,"default":10 },

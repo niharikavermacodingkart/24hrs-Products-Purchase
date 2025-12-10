@@ -1,0 +1,24 @@
+{% comment %}
+Reusable Add-to-Cart & Quantity Controls
+Usage:
+{% render 'product-buttons', product: product, in_cart: in_cart, cart_item: cart_item, block_settings: block_settings %}
+{% endcomment %}
+
+<div class="product-actions">
+  {% if in_cart %}
+    <div class="quantity-controls">
+      <button class="quantity-btn minus" data-variant-id="{{ cart_item.variant_id }}">-</button>
+      <span class="quantity-display">{{ cart_item.quantity }}</span>
+      <button class="quantity-btn plus" data-variant-id="{{ cart_item.variant_id }}">+</button>
+    </div>
+  {% else %}
+    {% assign first_variant = product.variants.first %}
+    <button
+      class="add-to-cart-btn"
+      data-variant-id="{{ first_variant.id }}"
+      style="background: {{ block_settings.button_color }};"
+    >
+      {{ block_settings.add_to_cart_label }}
+    </button>
+  {% endif %}
+</div>

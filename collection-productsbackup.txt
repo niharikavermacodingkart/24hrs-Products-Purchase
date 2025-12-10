@@ -300,7 +300,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
 {% schema %}
 {
-  "name": "Collection Products Block",
+  "name": "Custom Collection Products",
   "target": "section",
   "settings": [
     { "type": "collection", "id": "collection", "label": "Select collection" },

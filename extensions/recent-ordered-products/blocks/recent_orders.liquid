@@ -272,10 +272,8 @@ Recent Orders
   </div>
 </div>
 
-<script>
-  // FIXED JAVASCRIPT FOR RECENT ORDERS BLOCK
-// Replace entire <script> section with this
 
+<script>
 document.addEventListener('DOMContentLoaded', function () {
   const sectionId = '{{ section.id }}';
   const blockElement = document.getElementById(`recent-orders-block-${sectionId}`);
@@ -287,18 +285,20 @@ document.addEventListener('DOMContentLoaded', function () {
   const gridElement = blockElement.querySelector('.recent-orders-grid');
   const retryBtn = blockElement.querySelector('.retry-btn');
 
-  const POLLING_INTERVAL = 5000;
+  // REDUCE POLLING INTERVAL to avoid 429
+  const POLLING_INTERVAL = 5000; // 5 seconds instead of 1 second
   let pollingTimer = null;
   let lastProducts = [];
   let firstLoad = true;
-  let isFetching = false;
-  let isUpdating = false;
-
+  let isFetching = false; // Prevent overlapping requests
+ 
+let isUpdating = false; // Prevent overlapping updates
   const shopDomain = '{{ shop.permanent_domain }}';
-  const tunnelUrl = 'https://scsi-consult-retreat-happiness.trycloudflare.com';
+  const tunnelUrl = 'https://selected-wages-geological-project.trycloudflare.com';
 
+  // Enhanced cache
   const productCache = new Map();
-  const cacheDuration = 5 * 60 * 1000;
+  const cacheDuration = 5 * 60 * 1000; // 5 minutes
 
   // Helper: Get from cache or fetch
   async function getCachedProduct(handle) {
@@ -333,6 +333,7 @@ document.addEventListener('DOMContentLoaded', function () {
     const results = {};
     const toFetch = [];
     
+    // Check cache first
     for (const handle of handles) {
       const cached = productCache.get(handle);
       if (cached && (Date.now() - cached.timestamp) < cacheDuration) {
@@ -342,6 +343,7 @@ document.addEventListener('DOMContentLoaded', function () {
       }
     }
     
+    // Fetch remaining in batches
     for (const handle of toFetch) {
       if (results[handle] === undefined) {
         try {
@@ -350,6 +352,7 @@ document.addEventListener('DOMContentLoaded', function () {
         } catch (error) {
           results[handle] = null;
         }
+        // Add delay between requests to avoid rate limiting
         await new Promise(resolve => setTimeout(resolve, 100));
       }
     }
@@ -374,8 +377,10 @@ document.addEventListener('DOMContentLoaded', function () {
     return items.find(item => {
       if (!item) return false;
       
+      // Check variant id
       if (item.variant_id && String(item.variant_id) === String(productId)) return true;
       
+      // Check product id
       const itemProdId = item.product_id ? String(item.product_id) : '';
       if (itemProdId && normalized && itemProdId === String(normalized)) return true;
       
@@ -390,111 +395,89 @@ document.addEventListener('DOMContentLoaded', function () {
       startPolling();
       
       window.CartEvents.subscribe((eventType, data) => {
-        console.log('🔔 Recent Orders received event:', eventType);
         if (eventType === 'cartUpdated') {
-          // Small delay to ensure all callbacks are done
-          setTimeout(() => updateProductDisplay(), 100);
+          updateProductDisplay();
         }
       });
     }
   }, 100);
 
-  // Update product display
-  function updateProductDisplay() {
-    if (isUpdating || !window.CartUtils) {
-      console.log('⏸️ Update skipped (already updating or CartUtils not ready)');
-      return;
-    }
-    
-    isUpdating = true;
-    console.log('🔄 Starting updateProductDisplay for Recent Orders');
-    
-    try {
-      const cartItems = window.CartUtils.getCartItems() || [];
-      console.log('📦 Current cart:', cartItems.length, 'items');
-      
-      const productCards = blockElement.querySelectorAll('.recent-order-product');
-      console.log('🎴 Found', productCards.length, 'product cards');
-      
-      productCards.forEach(card => {
-        const productHandle = card.dataset.productHandle || '';
-        const rawProductId = card.dataset.productId || '';
-        const productId = rawProductId || productHandle;
-        
-        const cartItem = findCartItemByProductId(productId) || 
-                        findCartItemByProductId(productHandle);
-        const inCartQuantity = cartItem ? cartItem.quantity : 0;
-        
-        console.log(`🔍 Product ${productHandle}: qty=${inCartQuantity}`, cartItem);
-        
-        const actionsDiv = card.querySelector('.product-actions');
-        if (!actionsDiv) return;
-        
-        const existingIndicator = card.querySelector('.in-cart-indicator');
-        const hasQuantityControls = !!actionsDiv.querySelector('.quantity-controls');
-        const hasAddToCartButton = !!actionsDiv.querySelector('.add-to-cart-btn');
-        
-        // Update indicator
-        if (inCartQuantity > 0 && !existingIndicator) {
-          card.insertAdjacentHTML('afterbegin', '<div class="in-cart-indicator">In Cart</div>');
-        } else if (inCartQuantity === 0 && existingIndicator) {
-          existingIndicator.remove();
-        }
-        
-        // Update button state
-        if (inCartQuantity > 0) {
-          // Should show quantity controls
-          if (!hasQuantityControls) {
-            console.log(`✏️ Replacing Add to Cart with Quantity Controls for ${productHandle}`);
-            const variantId = cartItem.variant_id || '';
-            actionsDiv.innerHTML = window.CartUtils.createQuantityControls(
-              variantId, inCartQuantity,
-              {
-                qtyBg: '{{ qty_bg }}',
-                borderColor: '{{ card_border_color }}',
-                btnBg: '{{ btn_bg }}',
-                btnRadius: {{ btn_radius }}
-              }
-            );
-          } else {
-            // Just update quantity number
-            const qtyDisplay = actionsDiv.querySelector('.quantity-display');
-            if (qtyDisplay && parseInt(qtyDisplay.textContent) !== inCartQuantity) {
-              console.log(`🔢 Updating quantity display: ${qtyDisplay.textContent} → ${inCartQuantity}`);
-              qtyDisplay.textContent = inCartQuantity;
-            }
-          }
-        } else {
-          // Should show Add to Cart
-          if (!hasAddToCartButton) {
-            console.log(`✏️ Replacing Quantity Controls with Add to Cart for ${productHandle}`);
-            const cached = productCache.get(productHandle);
-            const variantId = cached?.data?.variants?.[0]?.id || '';
-            
-            actionsDiv.innerHTML = window.CartUtils.createAddToCartButton(
-              variantId, productHandle,
-              {
-                label: 'Add to Cart',
-                btnBg: '{{ btn_bg }}',
-                btnHoverBg: '{{ btn_hover_bg }}',
-                btnTextColor: '{{ btn_text_color }}',
-                btnRadius: {{ btn_radius }},
-                buttonStyle: '{{ button_style_type }}'
-              }
-            );
-          }
-        }
-      });
-      
-      console.log('✅ Update complete for Recent Orders');
-    } catch (err) {
-      console.error('❌ updateProductDisplay error', err);
-    } finally {
-      isUpdating = false;
-    }
-  }
 
-  // Display products
+
+  // Update product display
+ function updateProductDisplay() {
+  if (isUpdating || !window.CartUtils) return;
+  
+  isUpdating = true;
+  
+  try {
+    const cartItems = window.CartUtils.getCartItems() || [];
+    const productCards = blockElement.querySelectorAll('.recent-order-product');
+    
+    productCards.forEach(card => {
+      const productHandle = card.dataset.productHandle || '';
+      const rawProductId = card.dataset.productId || '';
+      const productId = rawProductId || productHandle;
+      
+      // 🔥 KEY FIX: Try multiple matching strategies
+      const cartItem = findCartItemByProductId(productId) || 
+                      findCartItemByProductId(productHandle);
+      const inCartQuantity = cartItem ? cartItem.quantity : 0;
+      
+      const actionsDiv = card.querySelector('.product-actions');
+      if (!actionsDiv) return;
+      
+      const existingIndicator = card.querySelector('.in-cart-indicator');
+      const hasQuantityControls = !!actionsDiv.querySelector('.quantity-controls');
+      const hasAddToCartButton = !!actionsDiv.querySelector('.add-to-cart-btn');
+      
+      // Update indicator
+      if (inCartQuantity > 0 && !existingIndicator) {
+        card.insertAdjacentHTML('afterbegin', '<div class="in-cart-indicator">In Cart</div>');
+      } else if (inCartQuantity === 0 && existingIndicator) {
+        existingIndicator.remove();
+      }
+      
+      // 🔥 KEY FIX: Proper state management
+      if (inCartQuantity > 0) {
+        // Product IS in cart → Show quantity controls
+        if (!hasQuantityControls) {
+          const variantId = cartItem.variant_id || '';
+          actionsDiv.innerHTML = window.CartUtils.createQuantityControls(
+            variantId, inCartQuantity,
+            { qtyBg: '{{ qty_bg }}', borderColor: '{{ card_border_color }}', 
+              btnBg: '{{ btn_bg }}', btnRadius: {{ btn_radius }} }
+          );
+        } else {
+          // Just update quantity number
+          const qtyDisplay = actionsDiv.querySelector('.quantity-display');
+          if (qtyDisplay && parseInt(qtyDisplay.textContent) !== inCartQuantity) {
+            qtyDisplay.textContent = inCartQuantity;
+          }
+        }
+      } else {
+        // Product NOT in cart → Show Add to Cart button
+        if (!hasAddToCartButton) {
+          const cached = productCache.get(productHandle);
+          const variantId = cached?.data?.variants?.[0]?.id || '';
+          
+          actionsDiv.innerHTML = window.CartUtils.createAddToCartButton(
+            variantId, productHandle,
+            { label: 'Add to Cart', btnBg: '{{ btn_bg }}', 
+              btnHoverBg: '{{ btn_hover_bg }}', btnTextColor: '{{ btn_text_color }}',
+              btnRadius: {{ btn_radius }}, buttonStyle: '{{ button_style_type }}' }
+          );
+        }
+      }
+    });
+  } catch (err) {
+    console.error('updateProductDisplay error', err);
+  } finally {
+    isUpdating = false; // 🔥 Always release lock
+  }
+}
+
+  // Display products with batch variant fetching
   async function displayProducts(products) {
     gridElement.innerHTML = '';
 
@@ -506,16 +489,20 @@ document.addEventListener('DOMContentLoaded', function () {
       return;
     }
 
+    // Fetch cart
     await window.CartUtils.fetchCart();
     const cartItems = window.CartUtils.getCartItems() || [];
 
+    // Collect all handles for batch fetching
     const handles = products.map(p => {
       const product = p.node || p;
       return product.handle || '';
     }).filter(h => h);
 
+    // Batch fetch variant IDs
     const variantMap = await getVariantIdsForProducts(handles);
 
+    // Render products
     products.forEach(product => {
       const p = product.node || product;
       const rawId = p.id || '';
@@ -526,8 +513,11 @@ document.addEventListener('DOMContentLoaded', function () {
       const image = p.featuredImage?.url || '//cdn.shopify.com/s/assets/no-image-2048.gif';
       const productHandle = p.handle || '';
 
+      // Find cart item
       const cartItem = findCartItemByProductId(productId) || findCartItemByProductId(productHandle);
       const inCartQuantity = cartItem ? cartItem.quantity : 0;
+
+      // Get variant ID from map
       const variantId = variantMap[productHandle] || '';
 
       const productEl = document.createElement('div');
@@ -568,7 +558,7 @@ document.addEventListener('DOMContentLoaded', function () {
     });
   }
 
-  // Fetch and display products
+  // Fetch and display products with rate limiting protection
   async function fetchAndDisplayProducts() {
     if (isFetching) return;
     
@@ -585,6 +575,7 @@ document.addEventListener('DOMContentLoaded', function () {
       const timestamp = new Date().getTime();
       const apiUrl = `${tunnelUrl}/app/storefront/orders/json?shop=${encodeURIComponent(shopDomain)}&duration=${durationSetting}&_=${timestamp}`;
 
+      // Add retry logic for 429 errors
       let response;
       let retries = 3;
       
@@ -593,7 +584,9 @@ document.addEventListener('DOMContentLoaded', function () {
           response = await fetch(apiUrl);
           if (response.status === 429) {
             if (i < retries - 1) {
+              // Exponential backoff
               const delay = Math.pow(2, i) * 1000;
+              console.log(`Rate limited, retrying in ${delay}ms...`);
               await new Promise(resolve => setTimeout(resolve, delay));
               continue;
             }
@@ -605,13 +598,16 @@ document.addEventListener('DOMContentLoaded', function () {
         }
       }
 
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      if (!response.ok) {
+        throw new Error(`HTTP ${response.status}`);
+      }
 
       const data = await response.json();
       if (!data.success) throw new Error(data.error || 'API Error');
 
       const products = data.products || [];
 
+      // Check if products changed
       const currentProductIds = products.map((p) => (p.node?.id || p.id || '')).join(',');
       const lastProductIds = lastProducts.map((p) => (p.node?.id || p.id || '')).join(',');
       
@@ -638,94 +634,94 @@ document.addEventListener('DOMContentLoaded', function () {
     }
   }
 
-  // Event delegation - NO CART EMIT HERE
-  gridElement.addEventListener('click', async (e) => {
-    // Add to cart
-    if (e.target.matches('.add-to-cart-btn')) {
-      const button = e.target;
-      const productCard = button.closest('.recent-order-product');
-      const handle = button.dataset.productHandle || productCard?.dataset?.productHandle || '';
+  // Event delegation
+ gridElement.addEventListener('click', async (e) => {
+  // Add to cart handler
+  if (e.target.matches('.add-to-cart-btn')) {
+    const button = e.target;
+    const productCard = button.closest('.recent-order-product');
+    const handle = button.dataset.productHandle || productCard?.dataset?.productHandle || '';
 
-      let variantId = button.dataset.variantId;
-      if (!variantId || variantId === '') {
-        const product = await getCachedProduct(handle);
-        variantId = product?.variants?.[0]?.id || '';
-        if (variantId) button.dataset.variantId = variantId;
+    let variantId = button.dataset.variantId;
+    if (!variantId || variantId === '') {
+      const product = await getCachedProduct(handle);
+      variantId = product?.variants?.[0]?.id || '';
+      if (variantId) button.dataset.variantId = variantId;
+    }
+
+    await window.CartUtils.handleAddToCart(button, async (btn, cartItem, variantId) => {
+      // 🔥 CRITICAL: Fetch fresh cart immediately
+      {% comment %} await window.CartUtils.fetchCart(); {% endcomment %}
+      
+      const actionsDiv = btn.closest('.product-actions');
+      actionsDiv.innerHTML = window.CartUtils.createQuantityControls(
+        variantId, cartItem.quantity,
+        { qtyBg: '{{ qty_bg }}', borderColor: '{{ card_border_color }}',
+          btnBg: '{{ btn_bg }}', btnRadius: {{ btn_radius }} }
+      );
+
+      if (!productCard.querySelector('.in-cart-indicator')) {
+        productCard.insertAdjacentHTML('afterbegin', 
+          '<div class="in-cart-indicator">In Cart</div>');
       }
 
-      // CartUtils.handleAddToCart will handle cart fetch and emit event
-      await window.CartUtils.handleAddToCart(button, async (btn, cartItem, variantId) => {
-        console.log('✅ Add to cart callback - cart already fetched');
+      if (window.CartEvents) {
+        window.CartEvents.emit('cartUpdated', {
+          cart: window.CartUtils.cart,
+          itemAdded: cartItem,
+          variantId: variantId
+        });
+      }
+    });
+  }
+
+  // Quantity change handler
+  if (e.target.matches('.quantity-btn')) {
+    const button = e.target;
+    const productCard = button.closest('.recent-order-product');
+
+    await window.CartUtils.handleQuantityChange(button, async (btn, cartItem, variantId, qty) => {
+      // 🔥 CRITICAL: Fetch fresh cart immediately
+      await window.CartUtils.fetchCart();
+      
+      if (qty === 0) {
+        const actionsDiv = btn.closest('.product-actions');
+        const productHandle = productCard.dataset.productHandle || '';
         
-        // Just update THIS product card's UI
+        actionsDiv.innerHTML = window.CartUtils.createAddToCartButton(
+          variantId || '', productHandle,
+          { label: 'Add to Cart', btnBg: '{{ btn_bg }}',
+            btnHoverBg: '{{ btn_hover_bg }}', btnTextColor: '{{ btn_text_color }}',
+            btnRadius: {{ btn_radius }}, buttonStyle: '{{ button_style_type }}' }
+        );
+
+        const indicator = productCard.querySelector('.in-cart-indicator');
+        if (indicator) indicator.remove();
+      } else {
         const actionsDiv = btn.closest('.product-actions');
         actionsDiv.innerHTML = window.CartUtils.createQuantityControls(
-          variantId, cartItem.quantity,
-          {
-            qtyBg: '{{ qty_bg }}',
-            borderColor: '{{ card_border_color }}',
-            btnBg: '{{ btn_bg }}',
-            btnRadius: {{ btn_radius }}
-          }
+          variantId, qty,
+          { qtyBg: '{{ qty_bg }}', borderColor: '{{ card_border_color }}',
+            btnBg: '{{ btn_bg }}', btnRadius: {{ btn_radius }} }
         );
 
         if (!productCard.querySelector('.in-cart-indicator')) {
-          productCard.insertAdjacentHTML('afterbegin', '<div class="in-cart-indicator">In Cart</div>');
+          productCard.insertAdjacentHTML('afterbegin', 
+            '<div class="in-cart-indicator">In Cart</div>');
         }
-        
-        // CartUtils will emit event, updateProductDisplay will handle all other products
-      });
-    }
+      }
 
-    // Quantity change
-    if (e.target.matches('.quantity-btn')) {
-      const button = e.target;
-      const productCard = button.closest('.recent-order-product');
-
-      // CartUtils.handleQuantityChange will handle cart fetch and emit event
-      await window.CartUtils.handleQuantityChange(button, async (btn, cartItem, variantId, qty) => {
-        console.log('✅ Quantity change callback - cart already fetched, qty:', qty);
-        
-        // Just update THIS product card's UI
-        const actionsDiv = btn.closest('.product-actions');
-        
-        if (qty === 0) {
-          const productHandle = productCard.dataset.productHandle || '';
-          
-          actionsDiv.innerHTML = window.CartUtils.createAddToCartButton(
-            variantId || '', productHandle,
-            {
-              label: 'Add to Cart',
-              btnBg: '{{ btn_bg }}',
-              btnHoverBg: '{{ btn_hover_bg }}',
-              btnTextColor: '{{ btn_text_color }}',
-              btnRadius: {{ btn_radius }},
-              buttonStyle: '{{ button_style_type }}'
-            }
-          );
-
-          const indicator = productCard.querySelector('.in-cart-indicator');
-          if (indicator) indicator.remove();
-        } else {
-          actionsDiv.innerHTML = window.CartUtils.createQuantityControls(
-            variantId, qty,
-            {
-              qtyBg: '{{ qty_bg }}',
-              borderColor: '{{ card_border_color }}',
-              btnBg: '{{ btn_bg }}',
-              btnRadius: {{ btn_radius }}
-            }
-          );
-
-          if (!productCard.querySelector('.in-cart-indicator')) {
-            productCard.insertAdjacentHTML('afterbegin', '<div class="in-cart-indicator">In Cart</div>');
-          }
-        }
-        
-        // CartUtils will emit event, updateProductDisplay will handle all other products
-      });
-    }
-  });
+      if (window.CartEvents) {
+        window.CartEvents.emit('cartUpdated', {
+          cart: window.CartUtils.cart,
+          itemChanged: cartItem,
+          variantId: variantId,
+          quantity: qty
+        });
+      }
+    });
+  }
+});
 
   function showError(message) {
     if (!errorElement) return;
@@ -742,6 +738,7 @@ document.addEventListener('DOMContentLoaded', function () {
   async function startPolling() {
     await window.CartUtils.fetchCart();
     await fetchAndDisplayProducts();
+    // Start with delay to avoid immediate 429
     setTimeout(() => {
       pollingTimer = setInterval(fetchAndDisplayProducts, POLLING_INTERVAL);
     }, 2000);
@@ -754,6 +751,7 @@ document.addEventListener('DOMContentLoaded', function () {
   window.addEventListener('beforeunload', stopPolling);
 });
 </script>
+
 
 {% schema %}
 {
@@ -807,4 +805,4 @@ document.addEventListener('DOMContentLoaded', function () {
     { "type":"color","id":"qty_bg","label":"Quantity Box Background","default":"#f8f9fa"}
   ]
 }
-{% endschema%}
+{% endschema %}

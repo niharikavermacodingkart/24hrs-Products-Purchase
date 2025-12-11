@@ -1,4 +1,5 @@
-// CartUtils with Event System
+// Cart-Utils - FIXED VERSION WITH PROPER SYNC
+
 (function() {
   // Initialize CartUtils if not exists
   if (!window.CartUtils) {
@@ -18,6 +19,7 @@
           if (response.ok) {
             this.cart = await response.json();
             this.cartItems = this.cart.items || [];
+            console.log('✅ Cart fetched:', this.cartItems.length, 'items');
             return this.cart;
           }
         } catch (error) {
@@ -33,15 +35,21 @@
       
       // Find cart item by product ID
       findCartItemByProduct(productId) {
+        if (!productId) return null;
+        
         return this.cartItems.find(item => {
-          // Compare product IDs - adjust based on your ID format
           const itemProductId = item.product_id ? item.product_id.toString() : '';
-          return itemProductId === productId.toString();
+          const compareId = productId.toString().replace(/\D/g, '');
+          const itemCompareId = itemProductId.replace(/\D/g, '');
+          
+          return itemCompareId === compareId;
         });
       },
       
       // Find cart item by variant ID
       findCartItemByVariant(variantId) {
+        if (!variantId) return null;
+        
         return this.cartItems.find(item => 
           item.variant_id && item.variant_id.toString() === variantId.toString()
         );
@@ -49,13 +57,11 @@
       
       // Get product ID from handle
       getProductIdFromHandle(productHandle) {
-        // Find product element by handle
         const productElement = document.querySelector(`[data-product-handle="${productHandle}"]`);
         if (productElement) {
           return productElement.dataset.productId || null;
         }
         
-        // Alternative: Check all product cards
         const allProductCards = document.querySelectorAll('[data-product-handle]');
         for (const card of allProductCards) {
           if (card.dataset.productHandle === productHandle) {
@@ -127,32 +133,37 @@
         `;
       },
       
-      // Handle add to cart
+      // Handle add to cart - FIXED VERSION
       async handleAddToCart(button, callback) {
-        const variantId = button.dataset.variantId;
+        let variantId = button.dataset.variantId;
         const productHandle = button.dataset.productHandle;
         
-        if (!variantId && productHandle) {
-          // If no variant ID, get first variant
-          const productId = this.getProductIdFromHandle(productHandle);
-          if (productId) {
-            // Fetch product to get first variant
-            // This is a simplified version - you might need to adjust
+        // Disable button to prevent double clicks
+        button.disabled = true;
+        const originalText = button.textContent;
+        button.textContent = 'Adding...';
+        
+        try {
+          // Get variant ID if not present
+          if (!variantId && productHandle) {
             const response = await fetch(`/products/${productHandle}.js`);
             if (response.ok) {
               const product = await response.json();
               variantId = product.variants[0]?.id;
             }
           }
-        }
-        
-        if (!variantId) {
-          console.error('No variant ID found');
-          return;
-        }
-        
-        // Add to cart
-        try {
+          
+          if (!variantId) {
+            console.error('No variant ID found');
+            button.textContent = 'Error';
+            setTimeout(() => {
+              button.textContent = originalText;
+              button.disabled = false;
+            }, 1000);
+            return null;
+          }
+          
+          // Add to cart
           const response = await fetch('/cart/add.js', {
             method: 'POST',
             headers: {
@@ -167,59 +178,96 @@
           });
           
           if (response.ok) {
-            const cart = await response.json();
-            this.cart = cart;
-            this.cartItems = cart.items || [];
+            const result = await response.json();
+            console.log('✅ Added to cart:', result);
             
-            // Find the added item
+            // 🔥 CRITICAL: Fetch fresh cart immediately
+            await this.fetchCart();
+            
+            // Find the added item in fresh cart
             const cartItem = this.findCartItemByVariant(variantId);
             
-            // Emit cart update event
+            if (!cartItem) {
+              console.error('❌ Item not found in cart after adding');
+              button.textContent = originalText;
+              button.disabled = false;
+              return null;
+            }
+            
+            console.log('✅ Cart item found:', cartItem);
+            
+            // Execute callback AFTER cart is fetched
+            if (callback && typeof callback === 'function') {
+              await callback(button, cartItem, variantId);
+            }
+            
+            // Emit cart update event AFTER callback
             if (window.CartEvents) {
               window.CartEvents.emit('cartUpdated', {
                 cart: this.cart,
                 itemAdded: cartItem,
-                variantId: variantId
+                variantId: variantId,
+                action: 'add'
               });
             }
             
-            // Execute callback if provided
-            if (callback && typeof callback === 'function') {
-              callback(button, cartItem, variantId);
-            }
-            
             return cartItem;
+          } else {
+            const error = await response.json();
+            console.error('❌ Add to cart failed:', error);
+            button.textContent = 'Error';
+            setTimeout(() => {
+              button.textContent = originalText;
+              button.disabled = false;
+            }, 1000);
           }
         } catch (error) {
           console.error('Error adding to cart:', error);
+          button.textContent = 'Error';
+          setTimeout(() => {
+            button.textContent = originalText;
+            button.disabled = false;
+          }, 1000);
         }
         
         return null;
       },
       
-      // Handle quantity change
+      // Handle quantity change - FIXED VERSION
       async handleQuantityChange(button, callback) {
         const variantId = button.dataset.variantId;
         const isMinus = button.classList.contains('minus');
         const isPlus = button.classList.contains('plus');
         
         if (!variantId || (!isMinus && !isPlus)) {
-          return;
+          console.error('Invalid quantity button');
+          return null;
         }
         
-        const cartItem = this.findCartItemByVariant(variantId);
-        if (!cartItem) {
-          console.error('Cart item not found');
-          return;
-        }
+        // Disable buttons to prevent double clicks
+        const controls = button.closest('.quantity-controls');
+        const allButtons = controls.querySelectorAll('.quantity-btn');
+        allButtons.forEach(btn => btn.disabled = true);
         
-        const currentQty = cartItem.quantity;
-        const newQuantity = isMinus ? currentQty - 1 : currentQty + 1;
-        
-        if (newQuantity < 0) return;
-        
-        // Update cart
         try {
+          const cartItem = this.findCartItemByVariant(variantId);
+          if (!cartItem) {
+            console.error('Cart item not found for variant:', variantId);
+            allButtons.forEach(btn => btn.disabled = false);
+            return null;
+          }
+          
+          const currentQty = cartItem.quantity;
+          const newQuantity = isMinus ? currentQty - 1 : currentQty + 1;
+          
+          if (newQuantity < 0) {
+            allButtons.forEach(btn => btn.disabled = false);
+            return null;
+          }
+          
+          console.log(`🔄 Changing quantity from ${currentQty} to ${newQuantity}`);
+          
+          // Update cart
           const response = await fetch('/cart/change.js', {
             method: 'POST',
             headers: {
@@ -232,32 +280,42 @@
           });
           
           if (response.ok) {
-            const cart = await response.json();
-            this.cart = cart;
-            this.cartItems = cart.items || [];
+            const result = await response.json();
+            console.log('✅ Quantity updated:', result);
             
-            // Get updated cart item
+            // 🔥 CRITICAL: Fetch fresh cart immediately
+            await this.fetchCart();
+            
+            // Get updated cart item (or null if quantity is 0)
             const updatedCartItem = this.findCartItemByVariant(variantId);
             
-            // Emit cart update event
+            console.log('✅ Updated cart item:', updatedCartItem);
+            
+            // Execute callback AFTER cart is fetched
+            if (callback && typeof callback === 'function') {
+              await callback(button, updatedCartItem, variantId, newQuantity);
+            }
+            
+            // Emit cart update event AFTER callback
             if (window.CartEvents) {
               window.CartEvents.emit('cartUpdated', {
                 cart: this.cart,
                 itemChanged: updatedCartItem,
                 variantId: variantId,
-                quantity: newQuantity
+                quantity: newQuantity,
+                action: newQuantity === 0 ? 'remove' : 'update'
               });
             }
             
-            // Execute callback if provided
-            if (callback && typeof callback === 'function') {
-              callback(button, updatedCartItem, variantId, newQuantity);
-            }
-            
             return updatedCartItem;
+          } else {
+            const error = await response.json();
+            console.error('❌ Quantity update failed:', error);
+            allButtons.forEach(btn => btn.disabled = false);
           }
         } catch (error) {
           console.error('Error updating cart quantity:', error);
+          allButtons.forEach(btn => btn.disabled = false);
         }
         
         return null;
@@ -273,6 +331,7 @@
       subscribe(callback) {
         if (typeof callback === 'function') {
           this.listeners.push(callback);
+          console.log('📢 Subscribed to cart events');
         }
       },
       
@@ -281,7 +340,7 @@
       },
       
       emit(eventType, data) {
-        // console.log(`📢 Cart Event: ${eventType}`, data);
+        console.log(`📢 Cart Event: ${eventType}`, data);
         this.listeners.forEach(callback => {
           try {
             callback(eventType, data);
@@ -294,14 +353,14 @@
   }
   
   // Auto-initialize CartUtils when DOM is ready
-  document.addEventListener('DOMContentLoaded', function() {
-    if (window.CartUtils && typeof window.CartUtils.init === 'function') {
-      window.CartUtils.init();
-    }
-  });
-  
-  // Also initialize if script loads after DOMContentLoaded
-  if (document.readyState === 'complete' || document.readyState === 'interactive') {
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', function() {
+      if (window.CartUtils && typeof window.CartUtils.init === 'function') {
+        window.CartUtils.init();
+      }
+    });
+  } else {
+    // DOM already loaded
     setTimeout(() => {
       if (window.CartUtils && typeof window.CartUtils.init === 'function') {
         window.CartUtils.init();
@@ -317,22 +376,6 @@ window.getProductIdFromHandle = function(productHandle) {
   }
   return null;
 };
-
-// Listen to Shopify cart updates (if using AJAX cart)
-if (typeof Shopify !== 'undefined') {
-  document.addEventListener('ajaxCart.afterCartLoad', function(event) {
-    if (window.CartUtils) {
-      window.CartUtils.fetchCart().then(() => {
-        if (window.CartEvents) {
-          window.CartEvents.emit('cartUpdated', {
-            cart: window.CartUtils.cart,
-            source: 'shopifyAjaxCart'
-          });
-        }
-      });
-    }
-  });
-}
 
 // Listen to browser storage events for cross-tab sync
 window.addEventListener('storage', function(event) {

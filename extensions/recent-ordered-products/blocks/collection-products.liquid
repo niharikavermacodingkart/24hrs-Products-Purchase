@@ -1,6 +1,5 @@
 {% comment %}
-Collection Products — Simplified for App Extension (Max 6 Settings)
-Modern UI matching Recent Orders style
+Collection Products 
 {% endcomment %}
 
 {% liquid
@@ -304,89 +303,15 @@ Modern UI matching Recent Orders style
   </div>
 </div>
 
-{% comment %} <script>
-document.addEventListener('DOMContentLoaded', function() {
-  const sectionId = '{{ section.id }}';
-  const section = document.getElementById(`collection-products-${sectionId}`);
-
-  // Wait for CartUtils to be available
-  const initCart = setInterval(() => {
-    if (typeof window.CartUtils !== 'undefined') {
-      clearInterval(initCart);
-      setupCartHandlers();
-    }
-  }, 100);
-
-  {% comment %} function setupCartHandlers() {
-    window.CartUtils.fetchCart();
-
-    section.addEventListener('click', async (e) => {
-      // Handle add to cart
-      if (e.target.matches('.add-to-cart-btn-{{ section.id }}')) {
-        const button = e.target;
-        const productCard = button.closest('.collection-product-card-{{ section.id }}');
-
-        await window.CartUtils.handleAddToCart(button, (btn, cartItem, variantId) => {
-          const actionsDiv = btn.closest('.product-actions-{{ section.id }}');
-          actionsDiv.innerHTML = `
-            <div class="quantity-controls-{{ section.id }}" data-variant-id="${variantId}">
-              <button class="quantity-btn-{{ section.id }} minus" data-variant-id="${variantId}">-</button>
-              <span class="quantity-display-{{ section.id }}">${cartItem.quantity}</span>
-              <button class="quantity-btn-{{ section.id }} plus" data-variant-id="${variantId}">+</button>
-            </div>
-          `;
-
-          if (!productCard.querySelector('.in-cart-indicator-{{ section.id }}')) {
-            productCard.insertAdjacentHTML('afterbegin', 
-              '<div class="in-cart-indicator-{{ section.id }}">In Cart</div>'
-            );
-          }
-        });
-      }
-
-      // Handle quantity changes
-      if (e.target.matches('.quantity-btn-{{ section.id }}')) {
-        const button = e.target;
-        const productCard = button.closest('.collection-product-card-{{ section.id }}');
-
-        await window.CartUtils.handleQuantityChange(button, (btn, cartItem, variantId, qty) => {
-          if (qty === 0) {
-            const actionsDiv = btn.closest('.product-actions-{{ section.id }}');
-            const productHandle = productCard.dataset.productHandle || '';
-            
-            actionsDiv.innerHTML = `
-              <button 
-                class="add-to-cart-btn-{{ section.id }}" 
-                data-variant-id="${variantId}"
-                data-product-handle="${productHandle}"
-                data-original-label="{{ add_to_cart_label }}"
-              >
-                {{ add_to_cart_label }}
-              </button>
-            `;
-
-            const indicator = productCard.querySelector('.in-cart-indicator-{{ section.id }}');
-            if (indicator) indicator.remove();
-          } else {
-            const qtyDisplay = btn.closest('.quantity-controls-{{ section.id }}').querySelector('.quantity-display-{{ section.id }}');
-            qtyDisplay.textContent = qty;
-          }
-        });
-      }
-    });
-  } {% endcomment %}
-  
-});
-
-
-
-</script> {% endcomment %}
-
-
 <script>
+// FIXED JAVASCRIPT FOR COLLECTION PRODUCTS BLOCK
+// Replace entire <script> section with this
+
 document.addEventListener('DOMContentLoaded', function() {
   const sectionId = '{{ section.id }}';
   const section = document.getElementById(`collection-products-${sectionId}`);
+
+  let isUpdating = false;
 
   // Wait for CartUtils to be available
   const initCart = setInterval(() => {
@@ -400,75 +325,110 @@ document.addEventListener('DOMContentLoaded', function() {
   function setupCartSync() {
     // Function to update all products in this section
     function updateSectionProducts() {
-      const cartItems = window.CartUtils.getCartItems();
-      const productCards = section.querySelectorAll('.collection-product-card-{{ section.id }}');
+      if (isUpdating || !window.CartUtils) {
+        console.log('⏸️ Collection update skipped (already updating or CartUtils not ready)');
+        return;
+      }
       
-      productCards.forEach(card => {
-        const productHandle = card.dataset.productHandle;
-        const productId = productHandle ? window.CartUtils.getProductIdFromHandle(productHandle) : null;
+      isUpdating = true;
+      console.log('🔄 Starting updateSectionProducts for Collection');
+      
+      try {
+        const cartItems = window.CartUtils.getCartItems() || [];
+        console.log('📦 Current cart:', cartItems.length, 'items');
         
-        if (productId) {
-          const cartItem = window.CartUtils.findCartItemByProduct(productId);
-          const inCartQuantity = cartItem ? cartItem.quantity : 0;
-          const actionsDiv = card.querySelector('.product-actions-{{ section.id }}');
-          const existingIndicator = card.querySelector('.in-cart-indicator-{{ section.id }}');
+        const productCards = section.querySelectorAll('.collection-product-card-{{ section.id }}');
+        console.log('🎴 Found', productCards.length, 'product cards');
+        
+        productCards.forEach(card => {
+          const productHandle = card.dataset.productHandle;
+          const productId = productHandle ? window.CartUtils.getProductIdFromHandle(productHandle) : null;
           
-          // Update "In Cart" indicator
-          if (inCartQuantity > 0 && !existingIndicator) {
-            card.insertAdjacentHTML('afterbegin', 
-              '<div class="in-cart-indicator-{{ section.id }}">In Cart</div>'
-            );
-          } else if (inCartQuantity === 0 && existingIndicator) {
-            existingIndicator.remove();
-          }
-          
-          // Update button/quantity controls
-          const currentVariantId = actionsDiv.querySelector('.quantity-controls-{{ section.id }}')?.dataset.variantId || 
-                                   actionsDiv.querySelector('.add-to-cart-btn-{{ section.id }}')?.dataset.variantId;
-          
-          if (inCartQuantity > 0 && !actionsDiv.querySelector('.quantity-controls-{{ section.id }}')) {
-            // Replace add to cart button with quantity controls
-            actionsDiv.innerHTML = `
-              <div class="quantity-controls-{{ section.id }}" data-variant-id="${cartItem.variant_id}">
-                <button class="quantity-btn-{{ section.id }} minus" data-variant-id="${cartItem.variant_id}">-</button>
-                <span class="quantity-display-{{ section.id }}">${inCartQuantity}</span>
-                <button class="quantity-btn-{{ section.id }} plus" data-variant-id="${cartItem.variant_id}">+</button>
-              </div>
-            `;
-          } else if (inCartQuantity === 0 && !actionsDiv.querySelector('.add-to-cart-btn-{{ section.id }}')) {
-            // Replace quantity controls with add to cart button
-            actionsDiv.innerHTML = `
-              <button 
-                class="add-to-cart-btn-{{ section.id }}" 
-                data-variant-id="${currentVariantId}"
-                data-product-handle="${productHandle}"
-                data-original-label="{{ add_to_cart_label }}"
-              >
-                {{ add_to_cart_label }}
-              </button>
-            `;
-          } else if (inCartQuantity > 0 && actionsDiv.querySelector('.quantity-controls-{{ section.id }}')) {
-            // Update quantity display
-            const qtyDisplay = actionsDiv.querySelector('.quantity-display-{{ section.id }}');
-            if (qtyDisplay) {
-              qtyDisplay.textContent = inCartQuantity;
+          if (productId) {
+            const cartItem = window.CartUtils.findCartItemByProduct(productId);
+            const inCartQuantity = cartItem ? cartItem.quantity : 0;
+            
+            console.log(`🔍 Product ${productHandle}: qty=${inCartQuantity}`, cartItem);
+            
+            const actionsDiv = card.querySelector('.product-actions-{{ section.id }}');
+            const existingIndicator = card.querySelector('.in-cart-indicator-{{ section.id }}');
+            
+            if (!actionsDiv) return;
+            
+            // Update "In Cart" indicator
+            if (inCartQuantity > 0 && !existingIndicator) {
+              card.insertAdjacentHTML('afterbegin', 
+                '<div class="in-cart-indicator-{{ section.id }}">In Cart</div>'
+              );
+            } else if (inCartQuantity === 0 && existingIndicator) {
+              existingIndicator.remove();
+            }
+            
+            // Update button/quantity controls
+            const hasQuantityControls = !!actionsDiv.querySelector('.quantity-controls-{{ section.id }}');
+            const hasAddToCartButton = !!actionsDiv.querySelector('.add-to-cart-btn-{{ section.id }}');
+            const currentVariantId = actionsDiv.querySelector('.quantity-controls-{{ section.id }}')?.dataset.variantId || 
+                                     actionsDiv.querySelector('.add-to-cart-btn-{{ section.id }}')?.dataset.variantId;
+            
+            if (inCartQuantity > 0) {
+              // Should show quantity controls
+              if (!hasQuantityControls) {
+                console.log(`✏️ Replacing Add to Cart with Quantity Controls for ${productHandle}`);
+                actionsDiv.innerHTML = `
+                  <div class="quantity-controls-{{ section.id }}" data-variant-id="${cartItem.variant_id}">
+                    <button class="quantity-btn-{{ section.id }} minus" data-variant-id="${cartItem.variant_id}">-</button>
+                    <span class="quantity-display-{{ section.id }}">${inCartQuantity}</span>
+                    <button class="quantity-btn-{{ section.id }} plus" data-variant-id="${cartItem.variant_id}">+</button>
+                  </div>
+                `;
+              } else {
+                // Just update quantity display
+                const qtyDisplay = actionsDiv.querySelector('.quantity-display-{{ section.id }}');
+                if (qtyDisplay && parseInt(qtyDisplay.textContent) !== inCartQuantity) {
+                  console.log(`🔢 Updating quantity display: ${qtyDisplay.textContent} → ${inCartQuantity}`);
+                  qtyDisplay.textContent = inCartQuantity;
+                }
+              }
+            } else {
+              // Should show Add to Cart button
+              if (!hasAddToCartButton) {
+                console.log(`✏️ Replacing Quantity Controls with Add to Cart for ${productHandle}`);
+                actionsDiv.innerHTML = `
+                  <button 
+                    class="add-to-cart-btn-{{ section.id }}" 
+                    data-variant-id="${currentVariantId}"
+                    data-product-handle="${productHandle}"
+                    data-original-label="{{ add_to_cart_label }}"
+                  >
+                    {{ add_to_cart_label }}
+                  </button>
+                `;
+              }
             }
           }
-        }
-      });
+        });
+        
+        console.log('✅ Update complete for Collection');
+      } catch (error) {
+        console.error('❌ updateSectionProducts error:', error);
+      } finally {
+        isUpdating = false;
+      }
     }
 
     // Subscribe to cart updates
     if (window.CartEvents) {
       window.CartEvents.subscribe((eventType, data) => {
+        console.log('🔔 Collection received event:', eventType);
         if (eventType === 'cartUpdated') {
-          updateSectionProducts();
+          // Small delay to ensure all callbacks are done
+          setTimeout(() => updateSectionProducts(), 100);
         }
       });
     }
   }
 
-  // Your existing setupCartHandlers function remains the same
+  // Setup cart handlers - NO CART EMIT HERE
   function setupCartHandlers() {
     window.CartUtils.fetchCart();
 
@@ -478,7 +438,11 @@ document.addEventListener('DOMContentLoaded', function() {
         const button = e.target;
         const productCard = button.closest('.collection-product-card-{{ section.id }}');
 
-        await window.CartUtils.handleAddToCart(button, (btn, cartItem, variantId) => {
+        // CartUtils.handleAddToCart will handle cart fetch and emit event
+        await window.CartUtils.handleAddToCart(button, async (btn, cartItem, variantId) => {
+          console.log('✅ Add to cart callback - cart already fetched');
+          
+          // Just update THIS product card's UI
           const actionsDiv = btn.closest('.product-actions-{{ section.id }}');
           actionsDiv.innerHTML = `
             <div class="quantity-controls-{{ section.id }}" data-variant-id="${variantId}">
@@ -493,6 +457,8 @@ document.addEventListener('DOMContentLoaded', function() {
               '<div class="in-cart-indicator-{{ section.id }}">In Cart</div>'
             );
           }
+          
+          // CartUtils will emit event, updateSectionProducts will handle all other products
         });
       }
 
@@ -501,9 +467,14 @@ document.addEventListener('DOMContentLoaded', function() {
         const button = e.target;
         const productCard = button.closest('.collection-product-card-{{ section.id }}');
 
-        await window.CartUtils.handleQuantityChange(button, (btn, cartItem, variantId, qty) => {
+        // CartUtils.handleQuantityChange will handle cart fetch and emit event
+        await window.CartUtils.handleQuantityChange(button, async (btn, cartItem, variantId, qty) => {
+          console.log('✅ Quantity change callback - cart already fetched, qty:', qty);
+          
+          // Just update THIS product card's UI
+          const actionsDiv = btn.closest('.product-actions-{{ section.id }}');
+          
           if (qty === 0) {
-            const actionsDiv = btn.closest('.product-actions-{{ section.id }}');
             const productHandle = productCard.dataset.productHandle || '';
             
             actionsDiv.innerHTML = `
@@ -520,15 +491,29 @@ document.addEventListener('DOMContentLoaded', function() {
             const indicator = productCard.querySelector('.in-cart-indicator-{{ section.id }}');
             if (indicator) indicator.remove();
           } else {
-            const qtyDisplay = btn.closest('.quantity-controls-{{ section.id }}').querySelector('.quantity-display-{{ section.id }}');
-            qtyDisplay.textContent = qty;
+            actionsDiv.innerHTML = `
+              <div class="quantity-controls-{{ section.id }}" data-variant-id="${variantId}">
+                <button class="quantity-btn-{{ section.id }} minus" data-variant-id="${variantId}">-</button>
+                <span class="quantity-display-{{ section.id }}">${qty}</span>
+                <button class="quantity-btn-{{ section.id }} plus" data-variant-id="${variantId}">+</button>
+              </div>
+            `;
+            
+            if (!productCard.querySelector('.in-cart-indicator-{{ section.id }}')) {
+              productCard.insertAdjacentHTML('afterbegin', 
+                '<div class="in-cart-indicator-{{ section.id }}">In Cart</div>'
+              );
+            }
           }
+          
+          // CartUtils will emit event, updateSectionProducts will handle all other products
         });
       }
     });
   }
-});
+})
 </script>
+
 
 {% schema %}
 {
